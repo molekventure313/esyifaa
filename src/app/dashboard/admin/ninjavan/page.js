@@ -2,11 +2,13 @@
 
 import { useState, useCallback } from 'react';
 import PosCodDashboard from '@/components/ninjavan/PosCodDashboard';
+import RemittancePanel from '@/components/ninjavan/RemittancePanel';
 
 // Dashboard Pos & COD HQ (super_admin). Tab HQ = parcel order HQ · tab Fighter = parcel fighter yang guna akaun NinjaVan HQ
 // (tanda COD diterima → kredit COD ke bil fighter).
 export default function NinjaVanDashboardPage() {
   const [scope, setScope] = useState('hq');
+  const [reloadKey, setReloadKey] = useState(0);   // panel remittance ubah status COD → muat semula dashboard
   const urlFor = useCallback((period, product = 'all') => `/api/admin/ninjavan/summary?period=${period}&scope=${scope}&product=${product}`, [scope]);
   const tab = (value, text) => (
     <button key={value} onClick={() => setScope(value)} style={{
@@ -15,8 +17,10 @@ export default function NinjaVanDashboardPage() {
     }}>{text}</button>
   );
   return (
+    <>
+    <RemittancePanel onChanged={() => setReloadKey(k => k + 1)} />
     <PosCodDashboard
-      key={scope}
+      key={`${scope}-${reloadKey}`}
       urlFor={urlFor}
       canRemit
       showFighter={scope === 'fighter'}
@@ -26,5 +30,6 @@ export default function NinjaVanDashboardPage() {
         : undefined}
       remitNote={scope === 'fighter' ? 'COD ini akan dikreditkan ke bil fighter.' : undefined}
     />
+    </>
   );
 }

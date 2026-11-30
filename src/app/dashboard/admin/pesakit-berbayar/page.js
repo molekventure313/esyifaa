@@ -88,6 +88,10 @@ export default function PengurusanOrderPage() {
   const [dupCount, setDupCount] = useState(0);
   const [editing, setEditing] = useState(null);             // order yang sedang dibetulkan
   const [nvEnv,     setNvEnv]     = useState('sandbox');
+  // Dari kad "Belum Push NinjaVan" (Pos & COD): ?belum_push=1 → terus tapis order selesai belum dihantar
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('belum_push')) { setNotExportedOnly(true); setPaymentStatusFilter('all'); }
+  }, []);
   // ⚠️ Amaran: order selesai belum push > 3 hari, parcel menunggu pickup > 7 hari
   const [nvAlerts,  setNvAlerts]  = useState(null);
   const [alertOpen, setAlertOpen] = useState(false);

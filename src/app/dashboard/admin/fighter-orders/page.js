@@ -40,6 +40,12 @@ export default function AdminFighterOrdersPage() {
   const [fighter, setFighter] = useState('');
   const [ship, setShip] = useState('all');
   const [pay, setPay] = useState('all');
+  // Dari kad "Belum Push NinjaVan": ?ship=new&pay=completed
+  useEffect(() => {
+    const u = new URLSearchParams(window.location.search);
+    if (u.get('ship')) setShip(u.get('ship'));
+    if (u.get('pay')) setPay(u.get('pay'));
+  }, []);
   const [product, setProduct] = useState('all');
   const [q, setQ] = useState('');
   const [data, setData] = useState(null);
