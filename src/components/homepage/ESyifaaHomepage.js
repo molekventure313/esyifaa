@@ -17,11 +17,11 @@ const PRODUCTS = [
     id: 'sabun',
     name: 'Sabun Garam Himalaya Pengisian',
     sub: '200g · mandian ruqyah',
-    badge: 'PALING LARIS',
+    badge: 'BELI 1 FREE 1',
     color: '#10B981',
     image: '/images/sabun-garam/hero-saka-sihir-santau.png',
     price: 'Dari RM39',
-    priceSub: '+ postage RM5 · 3 unit RM90',
+    priceSub: '2 ketul · 6 ketul RM90 + FREE Kasturi',
     bullets: [
       'Larut dalam baldi & mandi — amalkan di rumah',
       'Ikhtiar saka, sihir, santau & lenguh badan',

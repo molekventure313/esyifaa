@@ -10,21 +10,26 @@ import { poskodPatch, checkoutIssue } from '@/lib/shipping-validate';
 // ─── Packages ─────────────────────────────────────────────────────────────────
 const AIR_TAWAR_OFFER = false;
 
+// Promo 1/12/2026 — sama struktur dengan Garam Masakan: Beli 1 Free 1 · Beli 2 Free 2 · Beli 4 Free 2 (+ Free Kasturi).
+// Susunan: terbesar dahulu (index 0 = 6 Unit, dipilih lalai).
 const BASE_PACKAGES = [
   {
-    units: 1, label: '1 Unit', price: 39, savings: null, badge: null,
-    pillLabel: 'PEK PERCUBAAN', originalPrice: null, airTawar: true,
-    features: ['1 KETUL SABUN GARAM (200g)', 'PERCUMA AIR TAWAR JARAK JAUH', 'POSTAGE RM5 (SEMENANJUNG)', 'COD TERSEDIA (SEMENANJUNG)'],
+    units: 6, label: '6 Unit — Beli 4 Free 2', price: 90, originalPrice: 180, savings: 90,
+    badge: 'PALING JIMAT + FREE GIFT', recommended: true, freePostage: true, includesKasturi: true,
+    pillLabel: 'BELI 4 FREE 2 + FREE KASTURI',
+    features: ['BELI 4 PERCUMA 2 KETUL (DAPAT 6 KETUL)', 'PERCUMA MINYAK KASTURI KIJANG (RM20)', 'PERCUMA POSTAGE & COD (SEMENANJUNG)', 'RAWATAN LENGKAP SEISI RUMAH'],
   },
   {
-    units: 2, label: '2 Unit', price: 70, savings: 8, badge: 'JIMAT RM8',
-    pillLabel: 'PAKEJ BERDUA', originalPrice: 78, airTawar: true,
-    features: ['2 KETUL SABUN GARAM (200g)', 'PERCUMA AIR TAWAR JARAK JAUH', 'JIMAT RM8', 'POSTAGE RM5 (SEMENANJUNG)', 'COD TERSEDIA (SEMENANJUNG)'],
+    units: 4, label: '4 Unit — Beli 2 Free 2', price: 70, originalPrice: 120, savings: 50,
+    badge: 'PILIHAN RAMAI', freePostage: true,
+    pillLabel: 'BELI 2 FREE 2',
+    features: ['BELI 2 PERCUMA 2 KETUL (DAPAT 4 KETUL)', 'PERCUMA POSTAGE & COD (SEMENANJUNG)', 'KHAS SUAMI ISTERI'],
   },
   {
-    units: 3, label: '3 Unit', price: 90, savings: 27, badge: 'Paling Jimat (Jimat RM27)', recommended: true,
-    pillLabel: 'PAKEJ PALING JIMAT', originalPrice: 117, airTawar: true,
-    features: ['3 KETUL SABUN GARAM (200g)', 'PERCUMA AIR TAWAR JARAK JAUH', 'JIMAT RM27', 'POSTAGE RM5 (SEMENANJUNG)', 'COD TERSEDIA (SEMENANJUNG)'],
+    units: 2, label: '2 Unit — Beli 1 Free 1', price: 39, originalPrice: 60, savings: 21,
+    badge: null, freePostage: false,
+    pillLabel: 'BELI 1 FREE 1',
+    features: ['BELI 1 PERCUMA 1 KETUL (DAPAT 2 KETUL)', 'KOS POSTAGE HANYA RM5', 'COD TERSEDIA (SEMENANJUNG)'],
   },
 ];
 
@@ -34,7 +39,7 @@ const AIR_TAWAR_NOTE  = ' | Free Gift: Air Tawar Jarak Jauh';
 const AIR_TAWAR_LABEL = '💧 Free Gift: Air Tawar Jarak Jauh';
 
 // Susunan kad: terbesar dahulu (kiri / atas) — sama gaya SP Garam
-const CARD_ORDER = [2, 1, 0];
+const CARD_ORDER = [0, 1, 2];
 
 // Negeri Sabah/Sarawak — COD ditutup, postage RM10
 const EAST_MALAYSIA = ['Sabah', 'Sarawak'];
@@ -101,7 +106,7 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
   // Untuk hidupkan semula: AIR_TAWAR_OFFER = true (aktif di SP HQ sahaja).
   const airOn        = AIR_TAWAR_OFFER && !marketerCode && !fighterCode && !pathname.startsWith('/m/');
   
-  const [selectedPkg,   setSelectedPkg]   = useState(2); // index 2 = 3 unit (recommended)
+  const [selectedPkg,   setSelectedPkg]   = useState(0); // index 0 = 6 Unit (Beli 4 Free 2 + Free Kasturi)
   const [paymentMethod, setPaymentMethod] = useState('fpx');
   const [formData,      setFormData]      = useState({
     full_name: '', dialCode: '+60', phone: '', email: '',
@@ -126,23 +131,24 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
     ...p,
     airTawar: airOn && !!p.airTawar,
     features: airOn ? p.features : p.features.filter(f => !f.includes('AIR TAWAR')),
-    postage: p.freePostage ? 0 : postage,
-    total: p.price + (p.freePostage ? 0 : postage),
+    // Sama seperti Garam: Sabah/Sarawak RM10 semua pakej; Semenanjung percuma untuk pakej freePostage, lain RM5
+    postage: isEastMalaysia ? POSTAGE_EAST : (p.freePostage ? 0 : POSTAGE_NORMAL),
+    total: p.price + (isEastMalaysia ? POSTAGE_EAST : (p.freePostage ? 0 : POSTAGE_NORMAL)),
   }));
 
   const pkg = PACKAGES[selectedPkg];
 
   // ─── Add-on: Kasturi Kijang E-Syifa' ──────────────────────────────────────
   const [addKasturi, setAddKasturi] = useState(false);
-  // Pakej 3 Unit dah termasuk Kasturi PERCUMA — add-on Kasturi dimatikan
+  // Pakej 6 Unit dah termasuk Kasturi PERCUMA — add-on Kasturi dimatikan
   useEffect(() => { if (PACKAGES[selectedPkg]?.includesKasturi) setAddKasturi(false); }, [selectedPkg]);   // eslint-disable-line react-hooks/exhaustive-deps
   const KASTURI_PRICE            = 20;
-  const KASTURI_POSTAGE_DISCOUNT = 5;   // RM5 off postage; Semenanjung: FREE, Sabah/Sarawak: RM5→RM5
+  const KASTURI_POSTAGE_DISCOUNT = 0;   // promo 1/12: tiada diskaun postage untuk add-on Kasturi (sama seperti Garam)
   const pkgPostage               = pkg.postage;                                   // 0 untuk pakej free postage
   const effectivePostage         = addKasturi ? Math.max(0, pkgPostage - KASTURI_POSTAGE_DISCOUNT) : pkgPostage;
-  const postageIsFree            = addKasturi && effectivePostage === 0 && pkgPostage > 0;  // selepas tick: untuk Ringkasan
-  const addonPostagePerk         = pkgPostage > 0;                                // add-on Kasturi masih beri diskaun postage?
-  const kasturiGivesFreePostage  = pkgPostage > 0 && pkgPostage <= KASTURI_POSTAGE_DISCOUNT; // sebelum tick: untuk badge/sub-text
+  const addonPostagePerk         = KASTURI_POSTAGE_DISCOUNT > 0 && pkgPostage > 0;                                // add-on Kasturi masih beri diskaun postage?
+  const postageIsFree            = addonPostagePerk && addKasturi && effectivePostage === 0;  // selepas tick: untuk Ringkasan
+  const kasturiGivesFreePostage  = KASTURI_POSTAGE_DISCOUNT > 0 && pkgPostage > 0 && pkgPostage <= KASTURI_POSTAGE_DISCOUNT; // sebelum tick: untuk badge/sub-text
   const grandTotal               = pkg.price + effectivePostage + (addKasturi ? KASTURI_PRICE : 0);
   // Air Tawar Jarak Jauh PERCUMA: SEMUA pembeli (SP HQ sahaja semasa ujian)
   const getsAirTawar             = airOn && (!!pkg.airTawar || addKasturi);
@@ -298,7 +304,7 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
           amount_base: pkg.price,
           amount_total: grandTotal,
           addon_kasturi: addKasturi,
-          free_gift_kasturi: !!pkg.includesKasturi,   // pakej 3 Unit: percuma 1 botol Kasturi (stok ditolak di route COD)
+          free_gift_kasturi: !!pkg.includesKasturi,   // pakej 6 Unit: percuma 1 botol Kasturi (stok ditolak di route COD)
           free_gift_air_tawar: getsAirTawar,          // semua pembeli (SP HQ): Air Tawar Jarak Jauh (claim melalui WhatsApp)
           honeypot: formData.honeypot,
           source,
@@ -405,7 +411,7 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
           <p style={{ color: '#64748B', fontSize: '0.95rem', lineHeight: 1.6, maxWidth: '480px', margin: '0 auto' }}>
             {airOn
               ? <>Tambah Minyak Kasturi untuk dapatkan <strong style={{ color: '#047857' }}>Free Postage</strong></>
-              : <>Tambah Minyak Kasturi untuk <strong style={{ color: '#047857' }}>diskaun postage RM5</strong></>}
+              : <>PROMO <strong style={{ color: '#047857' }}>Beli 1 Free 1</strong> · Beli 2 Free 2 &amp; Beli 4 Free 2 <strong style={{ color: '#047857' }}>FREE Postage</strong></>}
           </p>
         </div>
 
@@ -738,13 +744,13 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
                   background: '#FFF7ED', border: '1px solid #FED7AA',
                   borderRadius: '8px', fontSize: '0.8rem', color: '#9A3412', fontWeight: 600,
                 }}>
-                  📍 Sabah / Sarawak — Postage {pkg.freePostage ? 'PERCUMA untuk pakej ini' : 'RM10'}. Pembayaran FPX sahaja (COD tidak tersedia).
+                  📍 Sabah / Sarawak — Postage RM10. Pembayaran FPX sahaja (COD tidak tersedia).
                 </div>
               )}
             </div>
 
             {pkg.includesKasturi ? (
-              /* Pakej 3 Unit — Kasturi dah termasuk percuma; tiada add-on */
+              /* Pakej 6 Unit — Kasturi dah termasuk percuma; tiada add-on */
               <div style={{
                 marginBottom: '1.25rem', padding: '0.95rem 1.1rem', borderRadius: '14px',
                 background: 'linear-gradient(90deg, #FEF3C7, #FFFBEB)', border: '1.5px solid #F59E0B',
@@ -756,7 +762,7 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
                 </div>
                 <div style={{ fontSize: '0.84rem', color: '#92400E', lineHeight: 1.5 }}>
                   <strong style={{ display: 'block', fontSize: '0.92rem', color: '#78350F' }}>🎁 Minyak Kasturi Kijang PERCUMA</strong>
-                  Bernilai <strong>RM20</strong> — dah termasuk dalam Pakej 3 Unit anda. Tak perlu tambah lagi.
+                  Bernilai <strong>RM20</strong> — dah termasuk dalam Pakej 6 Unit anda. Tak perlu tambah lagi.
                 </div>
               </div>
             ) : (
@@ -937,12 +943,12 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
               {/* Postage row — dynamic */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.88rem', marginBottom: addKasturi ? '0.4rem' : '0' }}>
                 <span style={{ color: '#475569' }}>Postage</span>
-                {pkg.freePostage ? (
+                {pkg.postage === 0 ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <span style={{ fontWeight: 500, color: '#94A3B8', textDecoration: 'line-through', fontSize: '0.8rem' }}>RM{postage}</span>
+                    <span style={{ fontWeight: 500, color: '#94A3B8', textDecoration: 'line-through', fontSize: '0.8rem' }}>RM{POSTAGE_NORMAL}</span>
                     <span style={{ fontWeight: 700, color: '#059669' }}>PERCUMA 🎁</span>
                   </span>
-                ) : addKasturi ? (
+                ) : addKasturi && addonPostagePerk ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                     <span style={{ fontWeight: 500, color: '#94A3B8', textDecoration: 'line-through', fontSize: '0.8rem' }}>RM{postage}</span>
                     <span style={{ fontWeight: 700, color: postageIsFree ? '#059669' : '#0F172A' }}>
@@ -951,7 +957,7 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
                     {!postageIsFree && <span style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>(- RM{KASTURI_POSTAGE_DISCOUNT})</span>}
                   </span>
                 ) : (
-                  <span style={{ fontWeight: 600, color: '#0F172A' }}>RM{postage}</span>
+                  <span style={{ fontWeight: 600, color: '#0F172A' }}>RM{pkg.postage}</span>
                 )}
               </div>
               {addKasturi && (

@@ -17,13 +17,13 @@ export const SP_PRODUCTS = {
       '/images/sabun-garam/solution-lenguh-urat.jpeg', '/images/sabun-garam/solution-sakit-misteri.png',
       '/images/sabun-garam/solution-bisikan-halus.jpeg', '/images/sabun-garam/solution-anak-meracau.jpeg',
     ],
-    priceLine: 'Dari RM39 · 3 unit RM90 · Postage RM5 · COD & FPX',
+    priceLine: 'Dari RM39 (2 ketul) · 6 ketul RM90 + FREE Kasturi · COD & FPX',
     facts: `Produk: Sabun Garam Himalaya Pengisian E-Syifa' (200g).
 - 100% garam Himalaya asli tanpa campuran, diisikan 4 lapisan ayat ruqyah syar'iyyah (Al-Quran, doa & zikir pilihan) selama 3 hari berturut-turut oleh perawat E-Syifa'.
 - 4 fungsi lapisan ayat: (1) membakar & memusnahkan jin yang menetap/menyerang, (2) memutuskan & membatalkan ikatan sihir, (3) membina dinding perlindungan di sekeliling badan, (4) memulihkan kesan gangguan yang masih tinggal dalam badan.
 - Ikhtiar untuk: saka, sihir, santau, gangguan jin, sakit urat/sengal badan, penyakit misteri (rohani). Sesuai untuk seluruh keluarga — dewasa & kanak-kanak.
 - Cara guna: letak sabun dalam baldi, isi air, kacau sampai garam larut, keluarkan sabun; mandi dengan air baldi itu sambil berdoa dalam hati (minta Allah musnahkan gangguan & sembuhkan penyakit).
-- Harga: 1 unit RM39, 2 unit RM70, 3 unit RM90. Postage RM5 Semenanjung / RM10 Sabah & Sarawak. COD (bayar bila terima) & FPX. Add-on Minyak Kasturi Kijang.
+- Harga (promo sejak 1/12/2026): 2 ketul RM39 (beli 1 free 1), 4 ketul RM70 (beli 2 free 2, free postage), 6 ketul RM90 (beli 4 free 2, free postage + FREE Minyak Kasturi). Postage RM5 Semenanjung / RM10 Sabah & Sarawak. COD (bayar bila terima) & FPX. Add-on Minyak Kasturi Kijang.
 - Jaminan wang dikembalikan (rujuk section jaminan HQ).`,
   },
   'kasturi-kijang': {

@@ -76,7 +76,7 @@ export default function SabunClosingSection() {
             🧼 Tempah Sabun Pengisian Sekarang
           </button>
           <p style={{ margin: 0, fontSize: '0.84rem', color: '#64748B' }}>
-            Dari RM39 + postage RM5 · Pilihan Bayar Masa Terima (COD) atau FPX · 100% Ruqyah Syar&apos;iyyah
+            PROMO Beli 1 Free 1 RM39 · Beli 2 Free 2 FREE postage · Bayar Masa Terima (COD) atau FPX · 100% Ruqyah Syar&apos;iyyah
           </p>
         </div>
 

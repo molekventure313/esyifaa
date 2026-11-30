@@ -25,13 +25,13 @@ export const ORDER_PRODUCTS = {
   'sabun-garam': {
     name: 'Sabun Garam Himalaya Pengisian ESyifaa (200g)',
     packages: [
-      { units: 1, label: '1 Unit', price: 39 },
-      { units: 2, label: '2 Unit', price: 70 },
-      { units: 3, label: '3 Unit', price: 90 },
+      // Promo 1/12/2026 — sama seperti Garam Masakan
+      { units: 2, label: '2 Unit — Beli 1 Free 1', price: 39 },
+      { units: 4, label: '4 Unit — Beli 2 Free 2', price: 70, freePostage: true },
+      { units: 6, label: '6 Unit — Beli 4 Free 2', price: 90, freePostage: true, includesKasturi: true },
     ],
     addons: ['kasturi'],
-    // Pakej asal: semua pakej + postage (RM5 Semenanjung / RM10 Sabah & Sarawak). Add-on Kasturi: diskaun postage RM5.
-    postage: ({ east, pkg, addons }) => (pkg.freePostage ? 0 : Math.max(0, (east ? POSTAGE_EAST : POSTAGE_NORMAL) - (addons.kasturi ? 5 : 0))),
+    postage: ({ east, pkg }) => (east ? POSTAGE_EAST : (pkg.freePostage ? 0 : POSTAGE_NORMAL)),
   },
   'garam-pengasihan': {
     name: 'Garam Pengasihan Masakan ESyifaa (250g)',

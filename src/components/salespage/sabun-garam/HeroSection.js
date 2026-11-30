@@ -130,7 +130,7 @@ export default function SabunHeroSection({ headline = DEFAULT_HEADLINE, subheadl
             🧼 Dapatkan Sabun Pengisian Sekarang
           </button>
           <p style={{ margin: 0, fontSize: '0.84rem', color: '#64748B' }}>
-            Dari <strong style={{ color: '#047857' }}>RM39</strong> seunit · Postage RM5 · Bayar Masa Terima (COD) atau FPX
+            PROMO <strong style={{ color: '#047857' }}>Beli 1 Free 1 RM39</strong> · Beli 2 Free 2 FREE postage · Bayar Masa Terima (COD) atau FPX
           </p>
         </div>
 
