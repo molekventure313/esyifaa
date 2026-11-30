@@ -38,6 +38,9 @@ const BASE_PACKAGES = [
 const AIR_TAWAR_NOTE  = ' | Free Gift: Air Tawar Jarak Jauh';
 const AIR_TAWAR_LABEL = '💧 Free Gift: Air Tawar Jarak Jauh';
 
+// Poster pakej promo (public/images/sabun-garam/pakej-{2,4,6}-promo.jpg) — semua SP Sabun (HQ, marketer, fighter)
+const PROMO_POSTER = true;
+
 // Susunan kad: terbesar dahulu (kiri / atas) — sama gaya SP Garam
 const CARD_ORDER = [0, 1, 2];
 
@@ -105,6 +108,7 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
   // Offer Air Tawar Jarak Jauh (ujian SP HQ) DIMATIKAN — HQ kembali sama dengan SP marketer.
   // Untuk hidupkan semula: AIR_TAWAR_OFFER = true (aktif di SP HQ sahaja).
   const airOn        = AIR_TAWAR_OFFER && !marketerCode && !fighterCode && !pathname.startsWith('/m/');
+  const promoPoster  = PROMO_POSTER && !airOn;
   
   const [selectedPkg,   setSelectedPkg]   = useState(0); // index 0 = 6 Unit (Beli 4 Free 2 + Free Kasturi)
   const [paymentMethod, setPaymentMethod] = useState('fpx');
@@ -468,7 +472,18 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
 
                 {/* Visual ketul sabun */}
                 <div style={{ minHeight: '95px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', marginBottom: '1rem', width: '100%' }}>
-                  {airOn ? (
+                  {promoPoster ? (
+                    /* Poster promo pakej (Beli X Free Y) */
+                    <Image
+                      src={`/images/sabun-garam/pakej-${p.units}-promo.jpg`}
+                      alt={`Pakej ${p.pillLabel} — ${p.units} ketul Sabun Garam Himalaya${p.includesKasturi ? ' + percuma Minyak Kasturi Kijang' : ''}`}
+                      width={900}
+                      height={900}
+                      sizes="(max-width: 640px) 90vw, 300px"
+                      priority={idx === 0}
+                      style={{ width: '100%', maxWidth: '300px', height: 'auto', borderRadius: '14px', display: 'block', boxShadow: '0 6px 18px rgba(4, 47, 31, 0.25)' }}
+                    />
+                  ) : airOn ? (
                     /* UJIAN HQ: gambar pakej (tunjuk bonus Air Tawar) */
                     <Image
                       src={`/images/sabun-garam/pakej-${p.units}unit-v2.jpg`}
@@ -506,10 +521,10 @@ function SabunCheckoutFormInner({ source = 'sabun-garam' }) {
                       )}
                     </div>
                   )}
-                  <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', fontWeight: 800, color: '#047857' }}>
+                  {!promoPoster && <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', fontWeight: 800, color: '#047857' }}>
                     {p.units}x Sabun Garam (200g){p.includesKasturi ? ' + Free Kasturi 🎁' : ''}
                     {p.airTawar && <div style={{ color: '#0369A1', marginTop: '0.15rem' }}>+ FREE Air Tawar Jarak Jauh 💧</div>}
-                  </div>
+                  </div>}
                 </div>
 
                 {/* Label pil */}
