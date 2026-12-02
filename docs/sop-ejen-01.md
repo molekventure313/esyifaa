@@ -67,8 +67,8 @@ KILL = TUTUP KEMPEN (WAJIB)
 - Hidupkan semula ad yang di-kill = set_ad_status campaign ACTIVE (jarang; hanya jika kill silap data). Jangan sekali-kali untuk Kasturi.
 - Kempen lama dikongsi (lebih 1 adset aktif) tidak boleh ditutup — server tolak; pause ad sahaja dan lapor.
 
-ANGKA RUJUKAN (kira semula setiap Isnin dari get_overview 30d; guna nilai di bawah sehingga dikemas kini)
-AOV 65 · CPA_BE (breakeven) 49 · CPA_T (sasaran) 33 · ROAS_BE 1.32 · CTR_ASAS 1.85% · CVR_ASAS 3.7% · CPM_ASAS 24.6
+ANGKA RUJUKAN (dikemas kini 3/12/2026 dari order sebenar 11–29/11: 263 order, jualan RM14,943; kira semula setiap Isnin dari get_overview 30d, asas bersih tanpa kempen manual lama)
+AOV 57 · CPA_BE (breakeven) 40 · CPA_T (sasaran) 28 · ROAS_BE 1.43 · CTR_ASAS 1.85% · CVR_ASAS 4.4% · CPM_ASAS 26
 
 ALAT & DATA (MCP esyifa)
 - get_ads: age_days (hari ke-N sejak impression pertama, hari pertama = 1), frequency (7 hari sebenar dari Meta),
