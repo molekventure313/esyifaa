@@ -63,7 +63,7 @@ export default function RemittancePanel({ onChanged }) {
       const fd = new FormData(); fd.append('file', file);
       await done(await fetch('/api/admin/ninjavan/remittances', { method: 'POST', body: fd }), j => j.duplicate
         ? 'Fail ini sudah pernah diproses.'
-        : `${j.matched} parcel ditanda diterima (${rm(j.amount_matched)}) · ${j.review} perlu semak · ${j.unknown} tiada dalam sistem`);
+        : `${j.matched} parcel ditanda diterima (${rm(j.amount_matched)}) · ${j.review} perlu semak · ${j.unknown} tiada dalam sistem${j.warnings?.length ? ` · ⚠️ ${j.warnings.join(' · ')}` : ''}`);
     } catch (e) { showToast(e.message, 'error'); }
     finally { setBusy(''); if (fileRef.current) fileRef.current.value = ''; }
   };
@@ -121,7 +121,13 @@ export default function RemittancePanel({ onChanged }) {
                 <tr key={b.id} style={{ borderTop: border, opacity: b.undone_at ? 0.5 : 1 }}>
                   <td style={{ padding: '0.45rem 0.5rem', whiteSpace: 'nowrap' }}>{fmtDateTime(b.created_at)}</td>
                   <td style={{ padding: '0.45rem 0.5rem' }} title={b.email_subject || ''}>{b.source === 'email' ? '📧 Email' : '📤 Upload'}</td>
-                  <td style={{ padding: '0.45rem 0.5rem', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={(b.headers || []).join(' | ')}>{b.file_name}</td>
+                  <td style={{ padding: '0.45rem 0.5rem', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={(b.headers || []).join(' | ')}>
+                    {b.file_name}
+                    {b.warnings?.length > 0 && (
+                      <div style={{ color: '#F59E0B', fontSize: '0.68rem', whiteSpace: 'normal' }} title={b.warnings.join('
+')}>⚠️ Format SOA berubah: {b.warnings.join(' · ')}</div>
+                    )}
+                  </td>
                   <td style={{ padding: '0.45rem 0.5rem' }}>{b.rows_total}</td>
                   <td style={{ padding: '0.45rem 0.5rem', color: '#10B981', fontWeight: 700 }}>{b.matched}</td>
                   <td style={{ padding: '0.45rem 0.5rem' }}>{b.already}</td>

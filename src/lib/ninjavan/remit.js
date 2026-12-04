@@ -9,6 +9,7 @@
 import crypto from 'node:crypto';
 import * as XLSX from 'xlsx';
 import { NV_ENV } from './api';
+import { parseSoa, ymd } from './soa-parse';
 
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const OPEN = ['mismatch', 'not_delivered'];
@@ -77,11 +78,11 @@ const num = v => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** Batch Date SOA NinjaVan (integer YYYYMMDD) → ISO tengah hari waktu Malaysia; null jika format lain */
-function ymdToIso(v) {
-  const m = String(v ?? '').trim().match(/^(\d{4})(\d{2})(\d{2})$/);
-  if (!m) return null;
-  const d = new Date(`${m[1]}-${m[2]}-${m[3]}T12:00:00+08:00`);
+/** 'YYYY-MM-DD' (atau nilai tarikh SOA) → ISO tengah hari waktu Malaysia; null jika tak dikenali */
+function dateToIso(v) {
+  const d0 = ymd(v);
+  if (!d0) return null;
+  const d = new Date(`${d0}T12:00:00+08:00`);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
@@ -108,9 +109,39 @@ function detectColumns(rows) {
   return null;
 }
 
-/** Fail Excel/CSV (Buffer) → { lines, columns } — semua sheet dibaca */
+/**
+ * Fail Excel/CSV (Buffer) → { lines, columns: { sheet, headers, warnings } }.
+ * Utama: parser SOA tahan format (soa-parse.js) — setiap sheet dicuba, yang pertama berjaya diguna.
+ * Sandaran: fail bukan SOA (kolum wajib tiada di semua sheet) dibaca cara lama + amaran.
+ */
 export function parseRemittanceFile(buffer) {
   const wb = XLSX.read(buffer, { type: 'buffer', raw: false, cellDates: false });
+  let firstErr = '';
+  for (const sn of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: true });
+    let parsed;
+    try { parsed = parseSoa(rows); } catch (e) { firstErr ||= e.message; continue; }
+    const lines = parsed.rows
+      .filter(r => r.cod_sen !== 0)                             // tiada kutipan COD (parcel bukan COD / Returned) → tiada apa nak ditanda
+      .map(r => ({
+        row_no: r.row_no,
+        tracking_number: r.tracking,
+        name: r.name,
+        kind: r.type,
+        type: r.type_raw,
+        amount: r.cod_sen / 100,
+        fee: r.cod_fee_sen / 100,
+        net: r.net_sen / 100,
+        delivered_on: r.completed_on,
+        batch_date: dateToIso(r.batch_date || r.completed_on),  // tarikh diterima; null → masa import
+      }));
+    return { lines, columns: { sheet: sn, headers: parsed.headers, warnings: parsed.warnings } };
+  }
+  const legacy = parseLegacy(wb);
+  return { lines: legacy.lines, columns: { ...(legacy.columns || {}), warnings: [`Bukan format SOA (${firstErr || 'tiada sheet'}) — dibaca cara lama, semak hasil`] } };
+}
+
+function parseLegacy(wb) {
   const lines = [];
   let columns = null;
   for (const sn of wb.SheetNames) {
@@ -130,7 +161,7 @@ export function parseRemittanceFile(buffer) {
       if (amount === 0) continue;                                // parcel bukan COD (caj pos sahaja) / Returned — tiada kutipan
       lines.push({
         type: col && col.type >= 0 ? String(row[col.type] ?? '').trim() || null : null,
-        batch_date: col && col.batchDate >= 0 ? ymdToIso(row[col.batchDate]) : null,
+        batch_date: col && col.batchDate >= 0 ? dateToIso(row[col.batchDate]) : null,
         row_no: r + 1,
         tracking_number: tracking,
         name: col && col.name >= 0 ? String(row[col.name] ?? '').trim() || null : null,
@@ -161,7 +192,9 @@ async function shipmentsByTracking(db, trackings) {
 function classify(line, sh) {
   if (!sh) return { result: 'unknown', note: 'Tracking tiada dalam sistem' };
   if (sh.cod_remitted_at) return { result: 'already', shipment_id: sh.id };
-  if (line.type && !/^completed$/i.test(line.type)) return { result: 'mismatch', shipment_id: sh.id, note: `Jenis SOA: ${line.type}` };
+  if (line.kind ? line.kind !== 'completed' : (line.type && !/^(completed|delivered)$/i.test(line.type))) {
+    return { result: 'mismatch', shipment_id: sh.id, note: `Jenis SOA: ${line.type || 'tiada kolum Type'}` };
+  }
   if (sh.status !== 'Delivered') return { result: 'not_delivered', shipment_id: sh.id, note: `Status sistem: ${sh.status || '—'}` };
   if (!(Number(sh.cod_amount) > 0)) return { result: 'mismatch', shipment_id: sh.id, note: 'Parcel bukan COD dalam sistem' };
   if (line.amount != null && Math.abs(Number(line.amount) - Number(sh.cod_amount)) > 0.009) {
@@ -183,7 +216,7 @@ export async function ingestRemittance(db, buffer, meta) {
   const { data: batch, error } = await db.from('ninjavan_remittances').insert({
     source: meta.source, message_id: meta.messageId || null, email_subject: meta.subject || null, email_from: meta.from || null,
     email_date: meta.emailDate || null, file_name: meta.fileName || null, file_hash: hash, rows_total: lines.length,
-    columns: columns ? { sheet: columns.sheet, headers: columns.headers } : null, created_by: meta.userId || null,
+    columns: columns ? { sheet: columns.sheet, headers: columns.headers, warnings: columns.warnings || [] } : null, created_by: meta.userId || null,
   }).select('id').single();
   if (error) {
     if (/duplicate key/i.test(error.message)) return { duplicate: true };
@@ -229,7 +262,7 @@ export async function ingestRemittance(db, buffer, meta) {
 
   // Baris 'belum Delivered' dari batch lama — mungkin webhook Delivered dah sampai sekarang
   const rechecked = await recheckOpenLines(db, { userId: meta.userId || null });
-  return { remittance_id: batch.id, ...summary, columns: columns?.headers || null, rechecked, ...(ledgerErrors.length ? { warning: ledgerErrors.join(' · ') } : {}) };
+  return { remittance_id: batch.id, ...summary, columns: columns?.headers || null, warnings: columns?.warnings || [], rechecked, ...(ledgerErrors.length ? { warning: ledgerErrors.join(' · ') } : {}) };
 }
 
 /** Semak semula baris 'not_delivered' terbuka: parcel yang kini Delivered & amaun sama → ditanda diterima */
@@ -290,5 +323,5 @@ export async function remittanceOverview(db) {
       .in('result', OPEN).order('created_at', { ascending: false }).limit(500),
   ]);
   if (e1 || e2) throw new Error(/does not exist|schema cache/i.test((e1 || e2).message) ? 'Migration 046 (remittance COD) belum dijalankan' : (e1 || e2).message);
-  return { batches: (batches || []).map(({ columns, file_hash, ...b }) => ({ ...b, headers: columns?.headers || null })), review: review || [] };
+  return { batches: (batches || []).map(({ columns, file_hash, ...b }) => ({ ...b, headers: columns?.headers || null, warnings: columns?.warnings || [] })), review: review || [] };
 }
