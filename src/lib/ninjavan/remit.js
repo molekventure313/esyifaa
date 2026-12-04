@@ -48,9 +48,9 @@ async function syncFighterLedger(db, shipments, { undo, userId }) {
 
 /**
  * Tanda COD diterima (atau undo) bagi parcel Delivered ber-COD.
- * opts: { undo, userId, remittanceId, requireDelivered = true }
+ * opts: { undo, userId, remittanceId, requireDelivered = true, remittedAt (ISO; lalai sekarang — cth Batch Date SOA) }
  */
-export async function setCodRemitted(db, ids, { undo = false, userId = null, remittanceId = null, requireDelivered = true } = {}) {
+export async function setCodRemitted(db, ids, { undo = false, userId = null, remittanceId = null, requireDelivered = true, remittedAt = null } = {}) {
   if (!ids.length) return { updated: [], ledgerErrors: [] };
   const now = new Date().toISOString();
   const updated = [];
@@ -58,7 +58,7 @@ export async function setCodRemitted(db, ids, { undo = false, userId = null, rem
     let q = db.from('ninjavan_shipments')
       .update(undo
         ? { cod_remitted_at: null, cod_remittance_id: null, updated_at: now }
-        : { cod_remitted_at: now, ...(remittanceId ? { cod_remittance_id: remittanceId } : {}), updated_at: now })
+        : { cod_remitted_at: remittedAt || now, ...(remittanceId ? { cod_remittance_id: remittanceId } : {}), updated_at: now })
       .in('id', ids.slice(i, i + 200)).gt('cod_amount', 0);
     if (requireDelivered) q = q.eq('status', 'Delivered');
     if (!undo) q = q.is('cod_remitted_at', null);          // jangan tindih tarikh diterima yang sedia ada
@@ -77,6 +77,14 @@ const num = v => {
   return Number.isFinite(n) ? n : null;
 };
 
+/** Batch Date SOA NinjaVan (integer YYYYMMDD) → ISO tengah hari waktu Malaysia; null jika format lain */
+function ymdToIso(v) {
+  const m = String(v ?? '').trim().match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (!m) return null;
+  const d = new Date(`${m[1]}-${m[2]}-${m[3]}T12:00:00+08:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 /** Cari baris header & indeks kolum (Tracking ID, nama, amaun COD, caj, tarikh) */
 function detectColumns(rows) {
   for (let r = 0; r < Math.min(rows.length, 25); r++) {
@@ -92,6 +100,8 @@ function detectColumns(rows) {
       net: pick(/full net/, /owing to/, /net amount/, /^net/),
       name: pick(/^to name/, /customer name/, /receiver name/, /recipient/, /consignee/, /^name/),
       date: pick(/completion date/, /date of delivery/, /delivery date/, /delivered/, /batch date/),
+      batchDate: pick(/^batch date/),
+      type: pick(/^type$/),
       headers: rows[r].map(c => String(c ?? '').trim()),
     };
   }
@@ -117,8 +127,10 @@ export function parseRemittanceFile(buffer) {
       } else tracking = tracking.match(TRACKING_RE)[0];
       if (!tracking) continue;
       const amount = col && col.amount >= 0 ? num(row[col.amount]) : null;
-      if (amount === 0) continue;                                // parcel bukan COD (caj pos sahaja) — tiada kutipan
+      if (amount === 0) continue;                                // parcel bukan COD (caj pos sahaja) / Returned — tiada kutipan
       lines.push({
+        type: col && col.type >= 0 ? String(row[col.type] ?? '').trim() || null : null,
+        batch_date: col && col.batchDate >= 0 ? ymdToIso(row[col.batchDate]) : null,
         row_no: r + 1,
         tracking_number: tracking,
         name: col && col.name >= 0 ? String(row[col.name] ?? '').trim() || null : null,
@@ -149,6 +161,7 @@ async function shipmentsByTracking(db, trackings) {
 function classify(line, sh) {
   if (!sh) return { result: 'unknown', note: 'Tracking tiada dalam sistem' };
   if (sh.cod_remitted_at) return { result: 'already', shipment_id: sh.id };
+  if (line.type && !/^completed$/i.test(line.type)) return { result: 'mismatch', shipment_id: sh.id, note: `Jenis SOA: ${line.type}` };
   if (sh.status !== 'Delivered') return { result: 'not_delivered', shipment_id: sh.id, note: `Status sistem: ${sh.status || '—'}` };
   if (!(Number(sh.cod_amount) > 0)) return { result: 'mismatch', shipment_id: sh.id, note: 'Parcel bukan COD dalam sistem' };
   if (line.amount != null && Math.abs(Number(line.amount) - Number(sh.cod_amount)) > 0.009) {
@@ -184,8 +197,14 @@ export async function ingestRemittance(db, buffer, meta) {
   const rows = uniqLines.map(l => ({ ...l, ...classify(l, shByTn[l.tracking_number]) }));
 
   // Tanda parcel yang padan tepat
-  const matchIds = rows.filter(r => r.result === 'matched').map(r => r.shipment_id);
-  const { updated, ledgerErrors } = await setCodRemitted(db, matchIds, { userId: meta.userId || null, remittanceId: batch.id });
+  // Tarikh diterima = Batch Date SOA (tarikh NinjaVan remit), bukan masa import — penting untuk backfill
+  const byDate = {};
+  for (const r of rows.filter(x => x.result === 'matched')) (byDate[r.batch_date || ''] ||= []).push(r.shipment_id);
+  const updated = [], ledgerErrors = [];
+  for (const [d, ids] of Object.entries(byDate)) {
+    const res = await setCodRemitted(db, ids, { userId: meta.userId || null, remittanceId: batch.id, remittedAt: d || null });
+    updated.push(...res.updated); ledgerErrors.push(...res.ledgerErrors);
+  }
   const done = new Set(updated.map(u => u.id));
   for (const r of rows) if (r.result === 'matched' && !done.has(r.shipment_id)) { r.result = 'already'; }
 

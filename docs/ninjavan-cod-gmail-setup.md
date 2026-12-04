@@ -35,6 +35,19 @@ Setiap batch boleh di-**Undo** dari "Sejarah".
    5. Pilih fungsi **prosesEmailCod** → **Run** → semak *Execution log*: setiap email patut `→ 200`.
 4. Buka **Pos & COD** → panel "🏦 Remittance COD" → batch baru muncul dalam **Sejarah**.
 
+## Pilihan B — guna skrip SOA MvFlip (satu skrip, dua sistem)
+
+Akaun NinjaVan dikongsi dengan MvFlip, jadi fail SOA yang sama boleh dihantar oleh skrip Apps Script MvFlip
+(`mvflip-clone/docs/apps-script/nv-soa-gmail.gs`). Endpoint yang sama menerima format skrip itu
+(`X-Import-Secret`, body `{ file_name, file_base64, gmail_message_id }`). Tracking MvFlip dikira `unknown` dan diabaikan.
+
+- Script Properties dalam projek "MvFlip SOA":
+  - `IMPORT_URL_2` = `https://e-syifa.com/api/webhooks/ninjavan-remittance`
+  - `IMPORT_SECRET_2` = nilai `NINJAVAN_REMIT_INBOX_SECRET` di Netlify E-Syifa
+- Lepas tu Run `runNow` → backfill sejak 18/11/2026 automatik.
+- Jika skrip E-Syifa asal (pilihan A) masih berjalan, padam trigger-nya — fail sama tetap selamat (hash), cuma elak kerja berganda.
+- Tarikh "COD diterima" = **Batch Date** dalam SOA (bukan masa import). Baris jenis selain `Completed` → Perlu semak.
+
 ## Nota
 
 - Carian Gmail: `from:ninjavan.co subject:"COD SOA" has:attachment newer_than:30d` (ubah `QUERY` jika subjek bertukar).
