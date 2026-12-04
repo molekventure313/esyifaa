@@ -124,8 +124,7 @@ export default function RemittancePanel({ onChanged }) {
                   <td style={{ padding: '0.45rem 0.5rem', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={(b.headers || []).join(' | ')}>
                     {b.file_name}
                     {b.warnings?.length > 0 && (
-                      <div style={{ color: '#F59E0B', fontSize: '0.68rem', whiteSpace: 'normal' }} title={b.warnings.join('
-')}>⚠️ Format SOA berubah: {b.warnings.join(' · ')}</div>
+                      <div style={{ color: '#F59E0B', fontSize: '0.68rem', whiteSpace: 'normal' }} title={b.warnings.join('\n')}>⚠️ Format SOA berubah: {b.warnings.join(' · ')}</div>
                     )}
                   </td>
                   <td style={{ padding: '0.45rem 0.5rem' }}>{b.rows_total}</td>
