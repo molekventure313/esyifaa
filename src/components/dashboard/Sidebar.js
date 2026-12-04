@@ -136,6 +136,7 @@ export default function Sidebar({ isOpen, onClose }) {
     { label: 'Dashboard', href: '/dashboard/admin' },
     { label: '📊 Laporan Marketer', href: '/dashboard/admin/marketers/report' },
     { label: '📈 Ads Hub Marketer', href: '/dashboard/admin/ads-hub' },
+    { label: '💬 Komen Facebook', href: '/dashboard/admin/komen-fb' },
     { section: 'ORDER & STOK' },
     { label: '📦 Pengurusan Order', href: '/dashboard/admin/pesakit-berbayar' },
     { label: '🚚 Pos & COD',        href: '/dashboard/admin/ninjavan' },

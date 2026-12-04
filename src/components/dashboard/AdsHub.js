@@ -471,7 +471,7 @@ const GUIDE = [
   ['Create App', 'developers.facebook.com → My Apps → Create App → use case Other → jenis Business → sambung ke Business Manager anda. Tambah produk Marketing API.'],
   ['System User', 'business.facebook.com → Business Settings → Users → System Users → Add → nama "claude" → role Admin.'],
   ['Assign Assets', 'Pada system user itu → Assign Assets: Ad Account anda (Full control), Page yang dipakai pada iklan (Full control) dan app tadi.'],
-  ['Generate Token', 'Generate New Token → pilih app → Token expiration: Never → tanda ads_management, ads_read, business_management, pages_show_list, pages_read_engagement.'],
+  ['Generate Token', 'Generate New Token → pilih app → Token expiration: Never → tanda ads_management, ads_read, business_management, pages_show_list, pages_read_engagement. Akaun HQ (untuk Komen Facebook): tanda juga pages_manage_engagement, pages_manage_metadata & pages_read_user_content.'],
   ['Tampal di sini', 'Salin token (hanya dipaparkan sekali) dan tampal dalam kotak di bawah. Token disulitkan dan tidak dipaparkan semula.'],
 ];
 

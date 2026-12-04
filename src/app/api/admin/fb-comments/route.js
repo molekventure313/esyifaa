@@ -1,0 +1,41 @@
+import { NextResponse } from 'next/server';
+import { guard, OWNER } from '@/lib/auth';
+import { overview, syncPages, updatePage, actOnComment, draftPending, backfillPage } from '@/lib/fb-comments/server';
+
+// Auto-reply komen Facebook Page — mod cadang (owner sahaja)
+// GET ?tab=pending|done                                   → page + komen + status setup
+// POST { action: 'sync_pages' }                           → tarik page dari token HQ
+// POST { action: 'update_page', page_id, enabled?, guide?, product? }
+// POST { action: 'reply'|'hide'|'skip'|'redraft', comment_id, text? }
+// POST { action: 'backfill', page_id }                    → tarik komen lama (14 hari) page itu
+// POST { action: 'draft_now' }                           → jana draf sekarang (tanpa tunggu cron)
+export const dynamic = 'force-dynamic';
+export const maxDuration = 26;
+
+const err = e => NextResponse.json({ success: false, error: e.message }, { status: e.status || 500 });
+
+export async function GET(req) {
+  const g = await guard(OWNER);
+  if (g.error) return g.error;
+  try {
+    const tab = new URL(req.url).searchParams.get('tab') === 'done' ? 'done' : 'pending';
+    return NextResponse.json({ success: true, ...(await overview(g.admin, { tab })) });
+  } catch (e) { return err(e); }
+}
+
+export async function POST(req) {
+  const g = await guard(OWNER);
+  if (g.error) return g.error;
+  const body = await req.json().catch(() => ({}));
+  try {
+    switch (body.action) {
+      case 'sync_pages': return NextResponse.json({ success: true, ...(await syncPages(g.admin)) });
+      case 'update_page': await updatePage(g.admin, String(body.page_id || ''), body); return NextResponse.json({ success: true });
+      case 'backfill': return NextResponse.json({ success: true, ...(await backfillPage(g.admin, String(body.page_id || ''))) });
+      case 'draft_now': return NextResponse.json({ success: true, ...(await draftPending(g.admin)) });
+      case 'reply': case 'hide': case 'skip': case 'redraft':
+        return NextResponse.json({ success: true, ...(await actOnComment(g.admin, { commentId: String(body.comment_id || ''), action: body.action, text: body.text, userId: g.user.id })) });
+      default: return NextResponse.json({ success: false, error: 'Tindakan tidak sah' }, { status: 400 });
+    }
+  } catch (e) { return err(e); }
+}
