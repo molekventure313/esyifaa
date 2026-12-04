@@ -20,7 +20,7 @@ const ELEMENTS = [
       'Diperdengarkan bacaan Surah Al-Baqarah, Ayat Kursi & 3 Qul secara khusus',
       'Diisikan ayat pembakar jin: Surah As-Saffat, Surah Al-Jin & Surah Ad-Dukhan',
       'Doa-doa syifa dan perlindungan Nabawi daripada sengatan bisa rohani',
-      'Pengisian rohaniah selama 3 hari berturut-turut oleh Perawat Bertauliah ESyifaa',
+      'Pengisian rohaniah oleh Perawat Bertauliah ESyifaa',
     ],
   },
 ];

@@ -80,7 +80,7 @@ export default function RawatSendiriHeroSection() {
             '🛡️ Rawat Sendiri Bila-Bila Masa',
             '👪 Lindungi Seluruh Keluarga',
             '💰 Bayar Sekali Seumur Hidup',
-            '⏱️ Siap Dalam 3 Hari',
+            '📿 Diisi Dari Jauh',
           ].map((item, i) => (
             <span key={i} style={{
               background: 'rgba(167,243,208,0.1)',

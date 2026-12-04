@@ -49,7 +49,7 @@ function WAButton({ label = '🟢 Hubungi ESyifaa Sekarang', id = 'cta-wa', size
 // ─── FAQ Accordion ────────────────────────────────────────────────────────────
 const FAQS = [
   { q: 'Adakah pengisian boleh dilakukan dari jarak jauh — tanpa pos barang?', a: 'Ya. Pengisian dilakukan secara jarak jauh menggunakan kaedah yang dibenarkan syarak — sama seperti rawatan jarak jauh. Anda tidak perlu pos atau hantar barang ke mana-mana. Cukup nyatakan nama dan jenis barang semasa mendaftar.' },
-  { q: 'Berapa lama proses pengisian?', a: 'Proses pengisian mengambil masa 3 hari berturut-turut dari tarikh tempahan. Selepas 3 hari, barang anda sudah siap dan boleh terus digunakan.' },
+  { q: 'Berapa lama proses pengisian?', a: 'Perawat akan maklumkan melalui WhatsApp sebaik sahaja barang anda siap diisi, dan anda boleh terus menggunakannya.' },
   { q: 'Apakah barang yang paling sesuai untuk diisikan?', a: 'Apa-apa barang yang selalu bersama anda — cincin, tasbih, jam tangan, gelang, rantai. Semakin kerap barang itu bersama anda, semakin berkesan perlindungannya.' },
   { q: 'Adakah kekuatan pengisian akan berkurang dengan masa?', a: 'Tidak. Perawat ESyifaa akan buat pelarasan dan pengisian semula setiap minggu secara automatik. Barang anda sentiasa pada kapasiti penuh tanpa anda perlu buat apa-apa.' },
   { q: 'Boleh saya gunakan barang yang diisikan untuk rawat ahli keluarga?', a: 'Ya. Barang yang sudah diisikan boleh digunakan untuk rawat diri sendiri dan ahli keluarga. Panduan lengkap cara penggunaan akan diberikan oleh perawat selepas pengisian selesai.' },

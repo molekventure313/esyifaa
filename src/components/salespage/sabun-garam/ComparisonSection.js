@@ -24,7 +24,7 @@ const COMPARISONS = [
   {
     aspect: 'Pengisian Perawat',
     biasa: '✗ Tiada',
-    pengisian: '✓ 3 hari pengisian ruqyah khusus',
+    pengisian: '✓ Pengisian ruqyah khusus oleh perawat',
   },
   {
     aspect: 'Keselamatan Penggunaan',

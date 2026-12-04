@@ -119,7 +119,6 @@ const SERVICES = [
     cardGlow: 'rgba(253,224,71,0.06)',
     bullets: [
       '4 lapisan ayat: Pembakar · Pembatal · Benteng · Kesembuhan',
-      'Diisi selama 3 hari berturut-turut',
       'Pelarasan mingguan PERCUMA selamanya',
       'Berubat sendiri tanpa bergantung pada perawat',
     ],

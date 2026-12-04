@@ -104,7 +104,7 @@ export default function RawatSendiriClosingSection() {
           alignItems: 'center',
         }}>
           {[
-            '🛡️ Siap dalam 3 hari — terus boleh guna',
+            '🛡️ Diisi dari jauh — terus boleh guna',
             '🔄 Pelarasan pengisian setiap minggu — percuma selamanya',
             '💯 2 jaminan refund — tiada risiko',
             '🤲 100% Ruqyah Syar\'iyyah — Al-Quran & Asma\' Allah sahaja',

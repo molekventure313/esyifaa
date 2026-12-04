@@ -10,7 +10,7 @@ const DEFAULT_HEADLINE = (
   </>
 );
 
-const DEFAULT_SUB = 'Sabun garam himalaya 200g diisikan tenaga ayat ruqyah syar\'iyyah selama 3 hari berturut-turut — larutkan dalam air & mandi, rasai badan lebih ringan, segar & dilindungi dengan izin Allah.';
+const DEFAULT_SUB = 'Sabun garam himalaya 200g diisikan tenaga ayat ruqyah syar\'iyyah — larutkan dalam air & mandi, rasai badan lebih ringan, segar & dilindungi dengan izin Allah.';
 
 export default function SabunHeroSection({ headline = DEFAULT_HEADLINE, subheadline = DEFAULT_SUB, heroImage = null }) {
   const scrollToForm = () => {

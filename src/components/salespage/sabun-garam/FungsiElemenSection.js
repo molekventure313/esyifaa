@@ -17,7 +17,7 @@ const ELEMENTS = [
     icon: '📖',
     badge: 'Tenaga Al-Quran',
     points: [
-      'Diisikan dengan ayat-ayat ruqyah khusus oleh perawat ESyifaa selama 3 hari',
+      'Diisikan dengan ayat-ayat ruqyah khusus oleh perawat ESyifaa',
       'Tenaga rohani tertanam dalam setiap zarah sabun — aktif semasa digunakan',
       'Sama kaedah dengan air penawar ruqyah — terbukti dalam amalan rawatan syarak',
       'Bertindak melemahkan dan mengusir gangguan sihir, saka & santau semasa mandi',

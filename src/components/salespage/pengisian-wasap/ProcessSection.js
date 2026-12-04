@@ -12,14 +12,14 @@ const STEPS = [
     desc: 'Perawat akan sahkan maklumat barang anda dan beri arahan pembayaran RM90. Bayar ikut cara yang sesuai — online banking, TnG, QR dan lain-lain.',
   },
   {
-    no: '03', icon: '⭐', label: 'PENGISIAN 3 HARI',
+    no: '03', icon: '⭐', label: 'PENGISIAN JARAK JAUH',
     title: 'Proses Pengisian Ayat Ruqyah Dijalankan',
-    desc: 'Perawat menjalankan pengisian ayat ruqyah secara jarak jauh selama 3 hari berturut-turut. Anda tidak perlu buat apa-apa — cukup simpan barang bersama anda.',
+    desc: 'Perawat menjalankan pengisian ayat ruqyah secara jarak jauh. Anda tidak perlu buat apa-apa — cukup simpan barang bersama anda.',
   },
   {
     no: '04', icon: '🎉', label: 'SIAP & GUNA',
-    title: 'Selepas 3 Hari — Terus Guna Seumur Hidup',
-    desc: 'Selepas 3 hari, barang anda sudah siap diisikan. Perawat akan berikan panduan cara guna yang betul. Boleh terus gunakan untuk rawat diri, ahli keluarga dan sebagai perlindungan harian yang berterusan — tanpa perlu isi semula.',
+    title: 'Siap Diisi — Terus Guna Seumur Hidup',
+    desc: 'Selepas pengisian selesai, barang anda sudah siap diisikan. Perawat akan berikan panduan cara guna yang betul. Boleh terus gunakan untuk rawat diri, ahli keluarga dan sebagai perlindungan harian yang berterusan — tanpa perlu isi semula.',
   },
 ];
 
@@ -50,7 +50,7 @@ export default function PengisianWasapProcessSection() {
             4 Langkah Mudah — Dari Tempahan Hingga Mula Guna
           </h2>
           <p style={{ fontSize: '1rem', color: '#D1FAE5', lineHeight: 1.7, maxWidth: '580px', margin: '0 auto' }}>
-            Proses yang mudah dan telus. Dari hubungi perawat hingga barang anda siap diisikan — semua dalam 3 hari.
+            Proses yang mudah dan telus. Dari hubungi perawat hingga barang anda siap diisikan — semuanya dari jauh.
           </p>
         </div>
 

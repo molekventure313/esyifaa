@@ -19,7 +19,7 @@ export const SP_PRODUCTS = {
     ],
     priceLine: 'Dari RM39 (2 ketul) · 6 ketul RM90 + FREE Kasturi · COD & FPX',
     facts: `Produk: Sabun Garam Himalaya Pengisian E-Syifa' (200g).
-- 100% garam Himalaya asli tanpa campuran, diisikan 4 lapisan ayat ruqyah syar'iyyah (Al-Quran, doa & zikir pilihan) selama 3 hari berturut-turut oleh perawat E-Syifa'.
+- 100% garam Himalaya asli tanpa campuran, diisikan 4 lapisan ayat ruqyah syar'iyyah (Al-Quran, doa & zikir pilihan) oleh perawat E-Syifa'.
 - 4 fungsi lapisan ayat: (1) membakar & memusnahkan jin yang menetap/menyerang, (2) memutuskan & membatalkan ikatan sihir, (3) membina dinding perlindungan di sekeliling badan, (4) memulihkan kesan gangguan yang masih tinggal dalam badan.
 - Ikhtiar untuk: saka, sihir, santau, gangguan jin, sakit urat/sengal badan, penyakit misteri (rohani). Sesuai untuk seluruh keluarga — dewasa & kanak-kanak.
 - Cara guna: letak sabun dalam baldi, isi air, kacau sampai garam larut, keluarkan sabun; mandi dengan air baldi itu sambil berdoa dalam hati (minta Allah musnahkan gangguan & sembuhkan penyakit).

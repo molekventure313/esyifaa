@@ -99,7 +99,7 @@ export default function GaramHeroSection() {
                 GARAM PENGASIHAN MASAKAN ESYIFAA (250g)
               </div>
               <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748B', lineHeight: 1.5, maxWidth: '400px' }}>
-                Garam Bukit Himalaya Tulen digabungkan dengan <strong>Pengisian Ayat Ruqyah Pemusnah Sihir Tafriq</strong> &amp; <strong>Ayat Mahabbah Pelunak Hati</strong> selama 3 hari oleh Perawat ESyifaa.
+                Garam Bukit Himalaya Tulen digabungkan dengan <strong>Pengisian Ayat Ruqyah Pemusnah Sihir Tafriq</strong> &amp; <strong>Ayat Mahabbah Pelunak Hati</strong> oleh Perawat ESyifaa.
               </p>
               <div style={{
                 display: 'inline-flex',

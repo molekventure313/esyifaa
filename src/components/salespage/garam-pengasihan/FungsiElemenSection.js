@@ -20,7 +20,7 @@ const ELEMENTS = [
       'Dibacakan Surah Yunus (81-82), Surah Al-A\'raf & Taha khusus pemusnah sihir',
       'Mematikan ikatan batin yang dipasang pihak ketiga atau jin penghasut',
       'Membakar bisikan Jin Dasim yang membisikkan syak wasangka dan benci',
-      'Dilakukan secara bertahap oleh perawat bertauliah ESyifaa selama 3 hari',
+      'Dilakukan secara bertahap oleh perawat bertauliah ESyifaa',
     ],
   },
   {

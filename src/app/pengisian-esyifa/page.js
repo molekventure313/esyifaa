@@ -65,7 +65,7 @@ export default function PengisianEsyifaPage() {
       {/* #11 — Cara Guna Item Bila Diserang */}
       <PengisianHowToUseSection />
 
-      {/* #12 — Aliran Proses Pengisian 3 Hari */}
+      {/* #12 — Aliran Proses Pengisian */}
       <PengisianProcessSection />
 
       {/* #13 — Testimoni Part 2 (Gelombang Kedua) */}

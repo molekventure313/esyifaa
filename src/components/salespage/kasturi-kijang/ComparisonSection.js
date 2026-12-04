@@ -9,7 +9,7 @@ const COMPARISON = [
   {
     feature: 'Pengisian Ayat Ruqyah',
     others: '❌ Tiada sebarang pengisian rohani / sekadar bau wangi',
-    esyifaa: '✅ Diisi 4 lapisan ayat Ruqyah Syar\'iyyah selama 3 hari',
+    esyifaa: '✅ Diisi 4 lapisan ayat Ruqyah Syar\'iyyah',
   },
   {
     feature: 'Tindak Balas Terhadap Jin',
