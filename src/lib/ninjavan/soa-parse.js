@@ -142,3 +142,24 @@ export function parseSoa(rows) {
   if (unknownTypes.size) warnings.push(`Jenis baris tidak dikenali: ${[...unknownTypes].slice(0, 5).join(', ')} — tidak diproses, semak manual`);
   return { rows: out, warnings, headers: rows[hi].map(c => String(c ?? '').trim()) };
 }
+
+/**
+ * Baris berulang dalam SATU fail SOA (input: baris remit.js — tracking_number, type, amount, fee, delivery_fee, sst, net).
+ *  - baris sama tepat (semua nilai sama) → kira sekali
+ *  - baris berbeza untuk tracking sama (cth Completed + caj Return) → semua disimpan supaya caj tak hilang
+ *  - baris KUTIPAN COD kedua bagi tracking sama → ditanda `extra: true` (jangan kredit COD dua kali → Perlu semak)
+ * Baris COD 0 (caj sahaja) tak pernah `extra`.
+ */
+export function dedupeSoaLines(lines) {
+  const exact = new Set(), codSeen = new Set(), out = [];
+  for (const l of lines || []) {
+    const k = [l.tracking_number, l.type ?? '', l.amount ?? '', l.fee ?? '', l.delivery_fee ?? '', l.sst ?? '', l.net ?? ''].join('|');
+    if (exact.has(k)) continue;
+    exact.add(k);
+    const isCod = !(l.amount !== null && l.amount !== undefined && Number(l.amount) === 0);
+    if (isCod && codSeen.has(l.tracking_number)) { out.push({ ...l, extra: true }); continue; }
+    if (isCod) codSeen.add(l.tracking_number);
+    out.push(l);
+  }
+  return out;
+}

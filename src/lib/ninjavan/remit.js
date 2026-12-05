@@ -9,7 +9,7 @@
 import crypto from 'node:crypto';
 import * as XLSX from 'xlsx';
 import { NV_ENV } from './api';
-import { parseSoa, ymd } from './soa-parse';
+import { parseSoa, ymd, dedupeSoaLines } from './soa-parse';
 import { fighterPostageOf } from './shipments';
 
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
@@ -209,6 +209,12 @@ function classify(line, sh) {
   return { result: 'matched', shipment_id: sh.id };
 }
 
+/** classify + baris kutipan COD kedua bagi tracking sama dalam satu fail → Perlu semak (jangan kredit dua kali) */
+function classifyLine(line, sh) {
+  if (line.extra && sh) return { result: 'mismatch', shipment_id: sh.id, note: 'Baris COD kedua bagi tracking sama dalam fail — semak' };
+  return classify(line, sh);
+}
+
 // ─── Caj sebenar NinjaVan setiap parcel ─────────────────────────────────────
 const SOA_BUCKET = 'ninjavan-soa';
 
@@ -301,7 +307,8 @@ async function syncFighterPostage(db, sh) {
       fighter_id: sh.fighter_id, order_id: sh.fighter_order_id, shipment_id: sh.id, kind: 'postage', sku: null, qty: 0, cost_price: 0, markup: 0,
       amount: target, notes: `Pos NinjaVan ${sh.tracking_number} (${label})`,
     });
-    if (error) throw new Error(error.message);
+    // Proses lain (email + upload serentak) dah cipta caj asal → indeks unik (shipment_id, kind) tolak; abaikan
+    if (error && !/duplicate key/i.test(error.message)) throw new Error(error.message);
   } else if (!base.bill_id && !(adj || []).length) {
     const notes = `${String(base.notes || '').replace(/ · (caj sebenar NinjaVan|anggaran)$/, '')} · ${label}`;
     const { error } = await db.from('fighter_ledger').update({ amount: target, notes }).eq('id', base.id);
@@ -312,7 +319,26 @@ async function syncFighterPostage(db, sh) {
       amount: diff, notes: `Pelarasan pos ${marker} → ${label} RM${target.toFixed(2)}`,
     });
     if (error) throw new Error(error.message);
+    await dropDuplicateAdjustments(db, sh.fighter_id, marker);
   }
+}
+
+/**
+ * Dua proses serentak (cron email + upload manual) boleh kira beza yang sama dan masing-masing tambah pelarasan.
+ * Pelarasan belum dibil yang SAMA (nota + amaun) → simpan id terkecil, padam selebihnya. Selamat jika dua-dua
+ * proses jalankan ini serentak (kedua-duanya simpan id yang sama).
+ */
+async function dropDuplicateAdjustments(db, fighterId, marker) {
+  const { data, error } = await db.from('fighter_ledger').select('id, amount, notes, bill_id, created_at')
+    .eq('kind', 'postage').is('shipment_id', null).eq('fighter_id', fighterId).like('notes', `%${marker}%`)
+    .is('bill_id', null).order('created_at').order('id');
+  if (error || !data?.length) return;
+  const keep = new Set(), drop = [];
+  for (const r of data) {
+    const k = `${r.notes}|${Number(r.amount).toFixed(2)}`;
+    if (keep.has(k)) drop.push(r.id); else keep.add(k);
+  }
+  if (drop.length) await db.from('fighter_ledger').delete().in('id', drop);
 }
 
 /** Kira semula caj (dan lejar pos fighter) bagi semua parcel — atau parcel fighter sahaja */
@@ -347,22 +373,35 @@ const chargeTotal = lines => -round2(lines.reduce((n, l) => n + (Number(l.fee) |
 async function backfillCharges(db, batch, buffer, meta) {
   const { lines } = parseRemittanceFile(buffer);
   if (!lines.length || lines.every(l => l.delivery_fee === undefined)) return { duplicate: true, remittance_id: batch.id };
-  const { data: existing, error } = await db.from('ninjavan_remittance_lines').select('id, tracking_number').eq('remittance_id', batch.id);
-  if (error) throw new Error(error.message);
-  const idByTn = Object.fromEntries((existing || []).map(l => [l.tracking_number, l.id]));
-
-  const seen = new Set();
-  const uniqLines = lines.filter(l => (seen.has(l.tracking_number) ? false : seen.add(l.tracking_number)));
-  const fresh = uniqLines.filter(l => !idByTn[l.tracking_number]);
-  await inChunks(uniqLines.filter(l => idByTn[l.tracking_number]), 25, async l => {
-    const { error: e } = await db.from('ninjavan_remittance_lines').update(chargeCols(l)).eq('id', idByTn[l.tracking_number]);
+  const existing = [];
+  for (let off = 0; ; off += 1000) {
+    const { data, error } = await db.from('ninjavan_remittance_lines').select('id, tracking_number, row_no')
+      .eq('remittance_id', batch.id).order('id').range(off, off + 999);
+    if (error) throw new Error(error.message);
+    existing.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  // Padankan baris fail dengan baris sedia ada: tracking + no. baris dahulu, kemudian mana-mana baris tracking itu yang belum dipadankan
+  const byRow = new Map(existing.map(e => [`${e.tracking_number}|${e.row_no}`, e.id]));
+  const byTn = {};
+  for (const e of existing) (byTn[e.tracking_number] ||= []).push(e.id);
+  const claimed = new Set();
+  const uniqLines = dedupeSoaLines(lines);
+  const pairs = [], fresh = [];
+  for (const l of uniqLines) {
+    let id = byRow.get(`${l.tracking_number}|${l.row_no}`);
+    if (!id || claimed.has(id)) id = (byTn[l.tracking_number] || []).find(x => !claimed.has(x));
+    if (id) { claimed.add(id); pairs.push([l, id]); } else fresh.push(l);
+  }
+  await inChunks(pairs, 25, async ([l, id]) => {
+    const { error: e } = await db.from('ninjavan_remittance_lines').update(chargeCols(l)).eq('id', id);
     if (e) throw new Error(e.message);
   });
   if (fresh.length) {
     const shByTn = await shipmentsByTracking(db, fresh.map(l => l.tracking_number));
     // Baris baru dalam batch lama: hanya rekod caj — kutipan COD (jika ada) diproses oleh fail/batch lain
     const rows = fresh.map(l => {
-      const c = classify(l, shByTn[l.tracking_number]);
+      const c = classifyLine(l, shByTn[l.tracking_number]);
       return { ...l, ...c, result: ['charge', 'unknown', 'already'].includes(c.result) ? c.result : 'dismissed', note: c.note || (['charge', 'unknown', 'already'].includes(c.result) ? null : 'Ditambah semasa rekod caj — semak COD manual') };
     });
     for (let i = 0; i < rows.length; i += 500) {
@@ -402,11 +441,10 @@ export async function ingestRemittance(db, buffer, meta) {
     throw new Error(error.message);
   }
 
-  // Tracking berulang dalam fail yang sama → kira sekali
-  const seen = new Set();
-  const uniqLines = lines.filter(l => (seen.has(l.tracking_number) ? false : seen.add(l.tracking_number)));
+  // Baris sama tepat dalam fail → kira sekali; baris caj berbeza untuk tracking sama disimpan semua
+  const uniqLines = dedupeSoaLines(lines);
   const shByTn = await shipmentsByTracking(db, uniqLines.map(l => l.tracking_number));
-  const rows = uniqLines.map(l => ({ ...l, ...classify(l, shByTn[l.tracking_number]) }));
+  const rows = uniqLines.map(l => ({ ...l, ...classifyLine(l, shByTn[l.tracking_number]) }));
 
   // Tanda parcel yang padan tepat
   // Tarikh diterima = Batch Date SOA (tarikh NinjaVan remit), bukan masa import — penting untuk backfill

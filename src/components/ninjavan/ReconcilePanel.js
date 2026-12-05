@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useToast } from '@/components/ui/Toast';
 
 // Tab Rekonsiliasi (Pos & COD HQ): setiap parcel sejak mula guna API NinjaVan — status bayaran + caj SEBENAR dari SOA.
@@ -54,15 +54,18 @@ export default function ReconcilePanel({ initialPay = 'all' }) {
   const text = isLightMode ? '#0F172A' : '#F9FAFB';
   const muted = isLightMode ? '#64748B' : '#6B7280';
 
+  const reqRef = useRef(0);   // hanya respons permintaan TERKINI dipapar (tukar skop / tarikh cepat)
   const load = useCallback(async () => {
+    const id = ++reqRef.current;
     setLoading(true);
     try {
       const sp = new URLSearchParams({ scope, ...(from ? { from } : {}), ...(to ? { to } : {}) });
       const j = await (await fetch(`/api/admin/ninjavan/reconcile?${sp}`)).json();
+      if (id !== reqRef.current) return;
       if (!j.success) throw new Error(j.error || 'Gagal memuatkan rekonsiliasi');
       setData(j);
-    } catch (e) { showToast(e.message, 'error'); }
-    finally { setLoading(false); }
+    } catch (e) { if (id === reqRef.current) showToast(e.message, 'error'); }
+    finally { if (id === reqRef.current) setLoading(false); }
   }, [scope, from, to, showToast]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setLimit(PAGE); }, [pay, charge, q, scope, from, to]);

@@ -1,7 +1,7 @@
 // node --test src/lib/ninjavan/soa-parse.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSoa, sen, ymd } from './soa-parse.js';
+import { parseSoa, sen, ymd, dedupeSoaLines } from './soa-parse.js';
 
 const H = ['Global Shipper ID', 'Shipper Name', 'Tracking ID', 'Order Creation Date', 'Order Completion Date', 'Order Pickup Date', 'COD Amount', 'COD Fee', 'Gross Delivery Fee', 'SST', 'Total With Tax', 'Amount owing to/(from) shipper (Full Net)', 'From Name', 'To Name', 'Batch ID', 'Batch Date', 'Order ID', 'Delivery Type', 'L1 Name', 'L2 Name', 'L3 Name', 'NV Measured Weight', 'From City', 'To Address', 'To Billing Zone', 'First Mile Type', 'Type'];
 const row = (t, cod, net, type) =>
@@ -88,4 +88,46 @@ test('format SOA 30/11: Converted COD Value + Order Granular Status + Delivery F
   Object.assign(r, { 2: 'NVA1', 4: 20261128, 6: 44, 7: -2, 8: -4.5, 9: -0.39, 11: 37.11, 13: 'Ali', 14: 'B9', 26: 'Completed', 28: 44, 30: 44 });
   const { rows } = parseSoa([h, r]);
   assert.deepEqual(pick(rows[0]), { tracking: 'NVA1', type: 'completed', cod_sen: 4400, cod_fee_sen: -200, delivery_fee_sen: -450, sst_sen: -39, net_sen: 3711, batch_id: 'B9', batch_date: null, completed_on: '2026-11-28' });
+});
+
+test('dedupeSoaLines: baris sama tepat dikira sekali', () => {
+  const l = { tracking_number: 'NVA1', type: 'Completed', amount: 44, fee: -2, delivery_fee: -4.5, sst: -0.39, net: 37.11 };
+  const out = dedupeSoaLines([l, { ...l }]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].extra, undefined);
+});
+
+test('dedupeSoaLines: Completed + caj Return untuk tracking sama → dua-dua disimpan, tiada extra', () => {
+  const out = dedupeSoaLines([
+    { tracking_number: 'NVA1', type: 'Completed', amount: 44, fee: -2, delivery_fee: -4.5, sst: -0.39, net: 37.11 },
+    { tracking_number: 'NVA1', type: 'Returned to Sender', amount: 0, fee: 0, delivery_fee: -4.5, sst: -0.36, net: -4.86 },
+  ]);
+  assert.equal(out.length, 2);
+  assert.ok(out.every(x => !x.extra));
+});
+
+test('dedupeSoaLines: caj (COD 0) dahulu kemudian COD → COD bukan extra', () => {
+  const out = dedupeSoaLines([
+    { tracking_number: 'NVA1', type: 'Returned to Sender', amount: 0, delivery_fee: -4.5, net: -4.5 },
+    { tracking_number: 'NVA1', type: 'Completed', amount: 44, delivery_fee: -4.5, net: 37.11 },
+  ]);
+  assert.equal(out.filter(x => x.extra).length, 0);
+});
+
+test('dedupeSoaLines: dua baris kutipan COD berbeza untuk tracking sama → yang kedua extra', () => {
+  const out = dedupeSoaLines([
+    { tracking_number: 'NVA1', type: 'Completed', amount: 44, net: 37.11 },
+    { tracking_number: 'NVA1', type: 'Completed', amount: 44, net: 36.5 },
+    { tracking_number: 'NVB2', type: 'Completed', amount: 44, net: 37.11 },
+  ]);
+  assert.equal(out.length, 3);
+  assert.deepEqual(out.map(x => !!x.extra), [false, true, false]);
+});
+
+test('dedupeSoaLines: amaun null (fail lama tanpa kolum COD) dikira sebagai COD', () => {
+  const out = dedupeSoaLines([
+    { tracking_number: 'NVA1', amount: null, net: 10 },
+    { tracking_number: 'NVA1', amount: null, net: 12 },
+  ]);
+  assert.deepEqual(out.map(x => !!x.extra), [false, true]);
 });
