@@ -766,8 +766,9 @@ export default function AdminDashboardPage() {
                     {[
                       { label: '💵 Revenue',   val: formatRM(s.total_revenue), sub: `${s.total_orders} order`,        col: lm ? '#047857' : '#34D399' },
                       { label: '📦 COGS',      val: formatRM(s.total_cogs),    sub: `${s.total_units} unit × kos`,    col: textSecondary },
+                      { label: '🚚 Postage',   val: formatRM(s.total_postage ?? 0), sub: 'caj sebenar NinjaVan',       col: textSecondary },
                       { label: '💸 Kos Ads',   val: formatRM(s.total_ads),     sub: s.roas ? `ROAS: ${s.roas}×` : 'Belum isi', col: '#60A5FA' },
-                      { label: '💰 Gross PNL', val: formatRM(s.gross_pnl),     sub: '(Revenue − COGS)',               col: s.gross_pnl >= 0 ? '#10B981' : '#EF4444' },
+                      { label: '💰 Gross PNL', val: formatRM(s.gross_pnl),     sub: '(Revenue − COGS − Postage)',     col: s.gross_pnl >= 0 ? '#10B981' : '#EF4444' },
                       { label: '🎯 Net PNL',   val: formatRM(s.net_pnl),       sub: `Margin: ${s.net_margin}%`,       col: s.net_pnl >= 0 ? '#10B981' : '#EF4444' },
                     ].map(item => (
                       <div key={item.label}>
@@ -843,7 +844,7 @@ export default function AdminDashboardPage() {
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
                     <thead>
                       <tr style={{ borderBottom: cardBorder }}>
-                        {['Bulan', '1U', '2U', '3U', 'Order', 'Revenue', 'Kos Ads', 'COGS', 'Net PNL', 'ROAS'].map(h => (
+                        {['Bulan', '1U', '2U', '3U', 'Order', 'Revenue', 'Kos Ads', 'COGS', 'Postage', 'Net PNL', 'ROAS'].map(h => (
                           <th key={h} style={{ padding: '0.5rem 0.6rem', textAlign: ['Bulan','1U','2U','3U','Order'].includes(h) ? 'left' : 'right', fontSize: '0.66rem', fontWeight: 700, color: textMuted, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>{h}</th>
                         ))}
                       </tr>
@@ -861,6 +862,7 @@ export default function AdminDashboardPage() {
                           <td style={{ padding: '0.65rem 0.6rem', textAlign: 'right', fontWeight: 700, color: lm ? '#047857' : '#34D399' }}>{formatRM(m.revenue)}</td>
                           <td style={{ padding: '0.65rem 0.6rem', textAlign: 'right', color: m.total_ads > 0 ? '#60A5FA' : textMuted }}>{m.total_ads > 0 ? formatRM(m.total_ads) : '—'}</td>
                           <td style={{ padding: '0.65rem 0.6rem', textAlign: 'right', color: textSecondary }}>{formatRM(m.cogs)}</td>
+                          <td style={{ padding: '0.65rem 0.6rem', textAlign: 'right', color: textSecondary }}>{formatRM(m.postage ?? 0)}</td>
                           <td style={{ padding: '0.65rem 0.6rem', textAlign: 'right', fontWeight: 700, color: m.net_pnl >= 0 ? '#10B981' : '#EF4444' }}>{`${m.net_pnl >= 0 ? '+' : ''}${formatRM(m.net_pnl)}`}</td>
                           <td style={{ padding: '0.65rem 0.6rem', textAlign: 'right', color: m.roas ? '#A78BFA' : textMuted }}>{m.roas ? `${m.roas}×` : '—'}</td>
                         </tr>

@@ -4,6 +4,10 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { ownerScope } from '@/lib/team';
 import { fetchAllRows, fetchByIds } from '@/lib/supabase/fetch-all';
 import { COST_SKUS, sabunUnitCost } from '@/lib/products';
+import { postageOf } from '@/lib/marketer-calc';
+import { attachActualPostage } from '@/lib/ninjavan/postage';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Akses: super_admin sahaja — role 'admin' ialah staff order (lihat src/lib/auth.js)
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
@@ -126,7 +130,8 @@ async function fetchMovements(adminClient, fromUTC, toUTC, marketer_id) {
 }
 
 // Order yang masih wujud & belum di-return (skop marketer) — dalam kumpulan id (URL panjang = HTTP 400)
-function existingOrderIds(adminClient, refIds, marketer_id) {
+function existingOrderIds(adminClient, allRefIds, marketer_id) {
+  const refIds = allRefIds.filter(id => UUID_RE.test(id));   // rujukan lama bukan UUID (cth 'cod_…') → bukan order sah
   return fetchByIds(refIds, chunk => {
     let q = adminClient.from('submissions').select('id').in('id', chunk).is('returned_at', null);
     if (marketer_id === 'hq') q = q.is('marketer_id', null);
@@ -168,10 +173,14 @@ async function fetchKasturiCount(adminClient, fromUTC, toUTC, marketer_id) {
 }
 
 // ─── Batch-fetch submission amounts ───────────────────────────────────────────
-async function fetchRevenues(adminClient, subIds) {
+// Pulang { [id]: jumlah } + postageMap { [id]: kos pos } (caj sebenar NinjaVan dari SOA; tiada → anggaran FPX RM4 / COD RM6)
+async function fetchRevenues(adminClient, allIds, postageMap = {}) {
+  const subIds = allIds.filter(id => UUID_RE.test(id));   // rujukan lama bukan UUID (cth 'cod_…') → query gagal
   if (!subIds.length) return {};
   // Kumpulan id (URL terlalu panjang = HTTP 400) + paginasi
-  const data = await fetchByIds(subIds, chunk => adminClient.from('submissions').select('id, amount_paid, notes').in('id', chunk));
+  const data = await fetchByIds(subIds, chunk => adminClient.from('submissions').select('id, amount_paid, notes, source, payment_type').in('id', chunk));
+  await attachActualPostage(adminClient, data || []);
+  (data || []).forEach(s => { postageMap[s.id] = postageOf(s); });
 
   const map = {};
   (data || []).forEach(s => {
@@ -199,7 +208,7 @@ async function fetchAds(adminClient, fromDate, toDate, marketer_id) {
 }
 
 // ─── Aggregate movements into daily buckets ───────────────────────────────────
-function aggregateByDate(movements, revenueMap) {
+function aggregateByDate(movements, revenueMap, postageMap = {}) {
   const map = {};
   const seenSubsByDate = {}; // prevent double-counting revenue if multiple movements per sub
 
@@ -209,7 +218,7 @@ function aggregateByDate(movements, revenueMap) {
     const pkgKey = Math.min(Math.max(qty, 1), 3);
 
     if (!map[date]) {
-      map[date] = { date, orders: 0, units_sold: 0, revenue: 0, pkg: { 1: 0, 2: 0, 3: 0 } };
+      map[date] = { date, orders: 0, units_sold: 0, revenue: 0, postage: 0, pkg: { 1: 0, 2: 0, 3: 0 } };
       seenSubsByDate[date] = new Set();
     }
 
@@ -220,6 +229,7 @@ function aggregateByDate(movements, revenueMap) {
     // Revenue: count once per submission (avoid double-counting)
     if (mv.reference_id && !seenSubsByDate[date].has(mv.reference_id)) {
       map[date].revenue += revenueMap[mv.reference_id] || 0;
+      map[date].postage += postageMap[mv.reference_id] || 0;
       seenSubsByDate[date].add(mv.reference_id);
     }
   }
@@ -256,10 +266,11 @@ export async function GET(req) {
         ]);
 
         const subIds   = [...new Set(movements.map(mv => mv.reference_id).filter(Boolean))];
-        const revMap   = await fetchRevenues(adminClient, subIds);
+        const postMap  = {};
+        const revMap   = await fetchRevenues(adminClient, subIds, postMap);
 
         const pkg      = { 1: 0, 2: 0, 3: 0 };
-        let units_sold = 0, revenue = 0, orders = 0;
+        let units_sold = 0, revenue = 0, orders = 0, postage = 0;
         const seenSubs = new Set();
 
         movements.forEach(mv => {
@@ -270,13 +281,14 @@ export async function GET(req) {
           orders++;
           if (mv.reference_id && !seenSubs.has(mv.reference_id)) {
             revenue += revMap[mv.reference_id] || 0;
+            postage += postMap[mv.reference_id] || 0;
             seenSubs.add(mv.reference_id);
           }
         });
 
         const total_ads  = ads.reduce((s, a) => s + parseFloat(a.amount || 0), 0);
         const cogs       = parseFloat((units_sold * avgCost).toFixed(2));
-        const gross_pnl  = parseFloat((revenue - cogs).toFixed(2));
+        const gross_pnl  = parseFloat((revenue - cogs - postage).toFixed(2));   // tolak kos pos (caj sebenar NinjaVan)
         const net_pnl    = parseFloat((gross_pnl - total_ads).toFixed(2));
         const roas       = total_ads > 0 ? parseFloat((revenue / total_ads).toFixed(2)) : null;
 
@@ -288,6 +300,7 @@ export async function GET(req) {
           pkg,
           total_ads:  parseFloat(total_ads.toFixed(2)),
           cogs,
+          postage:    parseFloat(postage.toFixed(2)),
           gross_pnl,
           net_pnl,
           roas,
@@ -312,24 +325,26 @@ export async function GET(req) {
 
     // Batch-fetch revenues
     const subIds   = [...new Set(movements.map(mv => mv.reference_id).filter(Boolean))];
-    const revenueMap = await fetchRevenues(adminClient, subIds);
+    const postageMap = {};
+    const revenueMap = await fetchRevenues(adminClient, subIds, postageMap);
 
     // Build ads map by date
     const adsMap = {};
     ads.forEach(a => { adsMap[a.spend_date] = a; });
 
     // Aggregate orders by MYT date
-    const ordersByDate = aggregateByDate(movements, revenueMap);
+    const ordersByDate = aggregateByDate(movements, revenueMap, postageMap);
 
     // Merge all dates (orders + ads)
     const allDates = new Set([...Object.keys(ordersByDate), ...Object.keys(adsMap)]);
 
     const daily = Array.from(allDates).sort((a, b) => b.localeCompare(a)).map(date => {
-      const d  = ordersByDate[date] || { date, orders: 0, units_sold: 0, revenue: 0, pkg: { 1: 0, 2: 0, 3: 0 } };
+      const d  = ordersByDate[date] || { date, orders: 0, units_sold: 0, revenue: 0, postage: 0, pkg: { 1: 0, 2: 0, 3: 0 } };
       const ad = adsMap[date] || null;
 
       const cogs      = parseFloat((d.units_sold * avgCost).toFixed(2));
-      const gross_pnl = parseFloat((d.revenue - cogs).toFixed(2));
+      const postage   = parseFloat(d.postage.toFixed(2));
+      const gross_pnl = parseFloat((d.revenue - cogs - postage).toFixed(2));
       const ads_cost  = ad ? parseFloat(ad.amount) : null;
       const net_pnl   = ads_cost !== null ? parseFloat((gross_pnl - ads_cost).toFixed(2)) : null;
 
@@ -343,6 +358,7 @@ export async function GET(req) {
         ads_id:    ad?.id   || null,
         ads_notes: ad?.notes || null,
         cogs,
+        postage,
         gross_pnl,
         net_pnl,
       };
@@ -356,7 +372,8 @@ export async function GET(req) {
     const sabunCogs     = parseFloat((totalUnits * avgCost).toFixed(2));
     const kasturiCogs   = parseFloat((kasturiOrders * kasturiCost).toFixed(2));
     const totalCogs     = parseFloat((sabunCogs + kasturiCogs).toFixed(2));
-    const grossPnl      = parseFloat((totalRevenue - totalCogs).toFixed(2));
+    const totalPostage  = parseFloat(daily.reduce((s, d) => s + d.postage, 0).toFixed(2));   // caj sebenar NinjaVan (tiada → anggaran)
+    const grossPnl      = parseFloat((totalRevenue - totalCogs - totalPostage).toFixed(2));
     const netPnl        = parseFloat((grossPnl - totalAds).toFixed(2));
     const roas          = totalAds > 0 ? parseFloat((totalRevenue / totalAds).toFixed(2)) : null;
     const netMargin     = totalRevenue > 0 ? parseFloat(((netPnl / totalRevenue) * 100).toFixed(1)) : 0;
@@ -376,6 +393,7 @@ export async function GET(req) {
         kasturi_orders: kasturiOrders,
         total_ads:      parseFloat(totalAds.toFixed(2)),
         total_cogs:     totalCogs,
+        total_postage:  totalPostage,
         gross_pnl:      grossPnl,
         net_pnl:        netPnl,
         net_margin:     netMargin,
