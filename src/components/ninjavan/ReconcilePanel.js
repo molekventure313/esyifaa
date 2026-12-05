@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useToast } from '@/components/ui/Toast';
+import ParcelDetailModal from './ParcelDetailModal';
 
 // Tab Rekonsiliasi (Pos & COD HQ): setiap parcel sejak mula guna API NinjaVan — status bayaran + caj SEBENAR dari SOA.
 const PAYS = [
@@ -38,6 +39,7 @@ export default function ReconcilePanel({ initialPay = 'all' }) {
   const [charge, setCharge] = useState('all');     // all | charged | uncharged
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(PAGE);
+  const [detailId, setDetailId] = useState(null);   // parcel yang dibuka dalam popup detail
 
   const [isLightMode, setIsLightMode] = useState(false);
   useEffect(() => {
@@ -78,6 +80,8 @@ export default function ReconcilePanel({ initialPay = 'all' }) {
       (charge === 'all' || (charge === 'charged' ? p.charged : !p.charged)) &&
       (!s || [p.tracking_number, p.name, p.phone, p.fighter].some(v => String(v || '').toLowerCase().includes(s))));
   }, [data, pay, charge, q]);
+
+  const closeDetail = useCallback(() => setDetailId(null), []);
 
   const exportCsv = () => {
     const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' });
@@ -171,8 +175,14 @@ export default function ReconcilePanel({ initialPay = 'all' }) {
                         <div style={{ color: muted, fontSize: '0.68rem' }}>{p.status} · dicipta {fmtDate(p.created_at)}</div>
                       </td>
                       <td style={{ padding: '0.45rem 0.6rem' }}>
-                        <div>{p.name}</div>
-                        <div style={{ color: muted, fontSize: '0.68rem' }}>{p.phone}{p.fighter ? ` · 🥊 ${p.fighter}` : ''}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <button onClick={() => setDetailId(p.id)} title="Lihat detail penuh (alamat, order, sebab gagal)" aria-label={`Lihat detail ${p.name}`}
+                            style={{ border, background: 'transparent', borderRadius: 6, padding: '0.1rem 0.35rem', cursor: 'pointer', fontSize: '0.8rem', lineHeight: 1.4, flexShrink: 0 }}>👁️</button>
+                          <div style={{ minWidth: 0 }}>
+                            <div onClick={() => setDetailId(p.id)} style={{ cursor: 'pointer', fontWeight: 600 }}>{p.name}</div>
+                            <div style={{ color: muted, fontSize: '0.68rem' }}>{p.phone}{p.fighter ? ` · 🥊 ${p.fighter}` : ''}</div>
+                          </div>
+                        </div>
                       </td>
                       <td style={{ padding: '0.45rem 0.6rem', whiteSpace: 'nowrap' }}>
                         <span style={{ color: ps.color, fontWeight: 700 }}>{ps.icon} {ps.label}</span>
@@ -208,6 +218,7 @@ export default function ReconcilePanel({ initialPay = 'all' }) {
           </div>
         </>
       )}
+      {detailId && <ParcelDetailModal id={detailId} onClose={closeDetail} theme={{ cardBg, subBg, border, text, muted }} />}
     </div>
   );
 }
