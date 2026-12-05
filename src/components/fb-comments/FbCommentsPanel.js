@@ -413,7 +413,7 @@ export default function FbCommentsPanel() {
           <>
             <div style={{ ...card, fontSize: '0.8rem' }}>
               AI kenal produk setiap komen daripada link iklan post itu, dan jawab guna pengetahuan produk tersebut sahaja.
-              Di bawah setiap jawapan, sistem tampal penutup ini bersama link order produk:
+              Di bawah setiap jawapan (kecuali jawapan aduan parcel / scam), sistem tampal penutup ini bersama link order produk:
               <div style={{ background: subBg, border, borderRadius: 8, padding: '0.5rem 0.7rem', marginTop: '0.5rem', whiteSpace: 'pre-wrap', color: muted }}>
                 {`[jawapan AI]\n\n${data.footer || ''}\n[link order produk]`}
               </div>
