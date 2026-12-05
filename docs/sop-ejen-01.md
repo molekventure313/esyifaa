@@ -80,6 +80,8 @@ ALAT & DATA (MCP esyifa)
   Kill = pause KEMPEN (lihat "KILL = TUTUP KEMPEN"). Server tolak objek di luar kempen autopilot.
 - get_activity: log tindakan — source "auto" = peraturan, "ejen" = ejen. Semak sebelum tafsir status PAUSED.
 - Jimat had kadar Meta: autopilot_status SEKALI setiap kitaran; analisis guna get_ads/get_overview/get_ad_history (cache, tiada panggilan Meta).
+- get_testimonials (produk): testimoni pelanggan sebenar dari komen Facebook yang HQ luluskan (tanpa nama).
+  RUJUKAN ANGLE sahaja — lihat ANGLE.
 
 A. KILL (SOP v3, 20/11 — dari backtest semua akaun; umur = age_days dari get_ads; data hingga semalam 23:59)
 Definisi:
@@ -141,6 +143,11 @@ ANGLE (guna skill cft-adcreative-formula setiap kali)
   - Ad aktif dalam produk yang sama mesti beza MASALAH / SITUASI teras, ATAU beza jenis CFT + emosi (kecuali REMAKE).
   - Sebelum launch, semak ad aktif + jurnal: sama teras dengan ad yang di-kill dalam 14 hari → pilih lain (kecuali REMAKE).
     Tulis dalam jurnal: SLOT, angle teras, jenis CFT, emosi, dan kenapa ia berbeza.
+  - Sebelum pilih angle (terutama slot EXPLORE & REMAKE), panggil get_testimonials untuk produk itu. Guna masalah &
+    perubahan yang kerap disebut pelanggan sebagai sumber angle / hook, dan olah dengan ayat sendiri. JANGAN petik
+    bulat-bulat, jangan guna nama, jangan tambah dakwaan menyembuh / jaminan hasil. Ia BUKAN sumber TRUST (E kekal:
+    testimoni & angka dalam ad dari skill produk sahaja). Tiada testimoni → teruskan seperti biasa.
+    Catat dalam jurnal jika angle datang dari testimoni komen.
 
 Urutan kerja setiap kitaran: (1) kill ikut A → (2) isi slot kosong ikut D (had 4 test) → semua dalam kitaran yang sama.
 
@@ -182,7 +189,7 @@ BANK PEMENANG (bahagian atas jurnal — WAJIB): satu kad setiap ad yang pernah j
 
 I. KITARAN
 Harian 03:15 (ad baru mula 06:00 hari yang sama): semak (autopilot_status, get_overview 1d/3d/7d, get_ads 3d/7d) → brek akaun → nilai setiap ad ikut A
-  → kill → isi slot ikut D (REMAKE/TERBUKTI/EXPLORE) → pilih angle → creative → QA → launch → jurnal → laporan.
+  → kill → isi slot ikut D (REMAKE/TERBUKTI/EXPLORE) → get_testimonials → pilih angle → creative → QA → launch → jurnal → laporan.
 Mingguan (Isnin): kira semula angka rujukan, kadar return COD 30 hari, CTR/CVR/CPM trend, bank angle, cadangan kepada HQ
   (naik/turun had harian, produk, salespage jika CVR jatuh).
 
