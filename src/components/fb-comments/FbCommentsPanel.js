@@ -22,6 +22,8 @@ export default function FbCommentsPanel() {
   const [fAccount, setFAccount] = useState('');   // tapis komen: id akaun | 'none' | '' (semua)
   const [fPage, setFPage] = useState('');
   const seq = useRef(0);
+  const [sel, setSel] = useState({});         // comment_id → ditanda untuk lulus pukal
+  const [bulk, setBulk] = useState(null);     // { done, total } semasa hantar pukal
   const [testi, setTesti] = useState(null);   // senarai testimoni (tab Testimoni)
   const [tStatus, setTStatus] = useState('pending');
   const [know, setKnow] = useState({});       // produk → { knowledge, link } yang sedang diedit
@@ -81,7 +83,7 @@ export default function FbCommentsPanel() {
         if (!j.success) throw new Error(j.error || 'Gagal');
         return j;
       };
-      if (resetFirst) { await call({ action: 'redraft_all' }); setEdits({}); }
+      if (resetFirst) { await call({ action: 'redraft_all' }); setEdits({}); setSel({}); }
       let total = 0, testi = 0;
       for (let i = 0; i < 25; i++) {
         const j = await call({ action: 'draft_now' });
@@ -93,6 +95,32 @@ export default function FbCommentsPanel() {
       showToast(total ? `${total} draf dijana${testi ? ` · ${testi} calon testimoni` : ''}` : 'Tiada komen baru untuk didraf', 'success');
     } catch (e) { showToast(e.message, 'error'); }
     finally { setBusy(''); await load(); }
+  };
+
+  // Lulus pukal: hantar jawapan (termasuk yang diedit) bagi semua komen yang ditanda, satu demi satu.
+  const textOf = c => edits[c.comment_id] ?? c.draft_reply ?? '';
+  const sendable = c => tab === 'pending' && c.status !== 'new' && !!textOf(c).trim();
+  const bulkList = (data?.comments || []).filter(c => sel[c.comment_id] && sendable(c));
+  const bulkSend = async () => {
+    const list = bulkList;
+    if (!list.length) return;
+    if (!window.confirm(`Hantar ${list.length} jawapan yang ditanda ke Facebook sekarang? Jawapan yang dah dihantar tak boleh ditarik balik dari sini.`)) return;
+    setBusy('bulk'); setBulk({ done: 0, total: list.length });
+    let ok = 0; const failed = [];
+    for (const c of list) {
+      try {
+        const j = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reply', comment_id: c.comment_id, text: textOf(c) }) })).json().catch(() => ({}));
+        if (!j.success) throw new Error(j.error || 'Gagal');
+        ok++;
+        setSel(x => { const n = { ...x }; delete n[c.comment_id]; return n; });
+        setEdits(x => { const n = { ...x }; delete n[c.comment_id]; return n; });
+      } catch (e) { failed.push(`${c.from_name || 'Pengguna'}: ${e.message}`); }
+      setBulk({ done: ok + failed.length, total: list.length });
+    }
+    setBusy(''); setBulk(null);
+    await load();
+    if (failed.length) showToast(`${ok} dihantar · ${failed.length} gagal (masih dalam senarai) — ${failed[0]}`, 'error');
+    else showToast(`${ok} jawapan dihantar ke Facebook`, 'success');
   };
 
   const btn = (bg, disabled) => ({
@@ -185,8 +213,16 @@ export default function FbCommentsPanel() {
               <button style={ghost(working)} disabled={working}
                 onClick={() => post(`skip${k}`, { action: 'skip', comment_id: k }, 'Dilangkau')}>Langkau</button>
               <button style={ghost(working)} disabled={working}
-                onClick={() => { setEdits(s => { const n = { ...s }; delete n[k]; return n; }); post(`redraft${k}`, { action: 'redraft', comment_id: k }, j => j.drafted ? 'Draf baru dijana' : 'Draf akan dijana semula sebentar lagi'); }}>{busy === `redraft${k}` ? 'Menjana…' : 'Draf semula'}</button>
-              <span style={{ marginLeft: 'auto', fontSize: '0.7rem', color: muted }}>{draft.length}/{MAX_REPLY}</span>
+                onClick={() => { setEdits(s => { const n = { ...s }; delete n[k]; return n; }); setSel(s => { const n = { ...s }; delete n[k]; return n; }); post(`redraft${k}`, { action: 'redraft', comment_id: k }, j => j.drafted ? 'Draf baru dijana' : 'Draf akan dijana semula sebentar lagi'); }}>{busy === `redraft${k}` ? 'Menjana…' : 'Draf semula'}</button>
+              {tab === 'pending' && (
+                <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', fontWeight: 600, cursor: draft.trim() && !busy ? 'pointer' : 'not-allowed', opacity: draft.trim() ? 1 : 0.5 }}>
+                  <input type="checkbox" checked={!!sel[k] && !!draft.trim()} disabled={!draft.trim() || !!busy}
+                    onChange={e => setSel(x => { const n = { ...x }; if (e.target.checked) n[k] = true; else delete n[k]; return n; })}
+                    style={{ width: 16, height: 16, accentColor: '#16A34A' }} />
+                  Dah semak — tanda untuk hantar
+                </label>
+              )}
+              <span style={{ marginLeft: tab === 'pending' ? 0 : 'auto', fontSize: '0.7rem', color: muted }}>{draft.length}/{MAX_REPLY}</span>
             </div>
           </>
         )}
@@ -370,6 +406,25 @@ export default function FbCommentsPanel() {
           </select>
         </div>
       )}
+
+      {data && tab === 'pending' && data.comments.some(sendable) && (() => {
+        const can = data.comments.filter(sendable);
+        const all = can.length > 0 && can.every(c => sel[c.comment_id]);
+        return (
+          <div style={{ position: 'sticky', top: 8, zIndex: 5, display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center', background: cardBg, border, borderRadius: 10, padding: '0.6rem 0.9rem', marginBottom: '0.75rem', color: text, fontSize: '0.8rem', boxShadow: '0 2px 10px rgba(0,0,0,0.18)' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: busy ? 'not-allowed' : 'pointer', fontWeight: 600 }}>
+              <input type="checkbox" checked={all} disabled={!!busy}
+                onChange={e => setSel(e.target.checked ? Object.fromEntries(can.map(c => [c.comment_id, true])) : {})}
+                style={{ width: 16, height: 16, accentColor: '#16A34A' }} />
+              Tanda semua ({can.length})
+            </label>
+            <span style={{ color: muted }}>{bulkList.length} ditanda</span>
+            <button style={{ ...btn('#16A34A', !!busy || !bulkList.length), marginLeft: 'auto' }} disabled={!!busy || !bulkList.length} onClick={bulkSend}>
+              {bulk ? `Menghantar ${bulk.done}/${bulk.total}…` : `Lulus & hantar yang ditanda (${bulkList.length})`}
+            </button>
+          </div>
+        );
+      })()}
 
       {!data ? <div style={{ color: muted, fontSize: '0.85rem' }}>Memuatkan…</div>
         : tab === 'pages' ? (
