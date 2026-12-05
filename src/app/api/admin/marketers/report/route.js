@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { summarizeByProduct, monthRange, COST_SKUS, sabunUnitCost } from '@/lib/products';
 import { fetchAllRows, selectAll } from '@/lib/supabase/fetch-all';
+import { attachActualPostage } from '@/lib/ninjavan/postage';
 import { calcProductCOGS as calcProductCOGSShared, calcPostage as calcPostageShared, commissionPctFor, calcKomisen, calcLeaderPay, TEAMSALE_PCT, FPX_FEE } from '@/lib/marketer-calc';
 // Akses: super_admin sahaja — role 'admin' ialah staff order (lihat src/lib/auth.js)
 
@@ -226,9 +227,9 @@ function computeProductStats(marketers, submissions, adsSpend) {
 // ─── Fetch helpers ────────────────────────────────────────────────────────────
 // Semua baris (paginasi) — Supabase hadkan 1000 baris satu query; tanpa ini laporan terpotong pada 1000 order
 async function fetchSubs(admin, from, to) {
-  return fetchAllRows(() => {
+  const rows = await fetchAllRows(() => {
     let q = admin.from('submissions')
-      .select('marketer_id, amount_paid, notes, problem, source, qty, payment_type, order_channel')  // payment_type for postage calc
+      .select('id, marketer_id, amount_paid, notes, problem, source, qty, payment_type, order_channel')  // payment_type for postage calc
       .eq('payment_status', 'completed')
       .is('returned_at', null)   // order return tak dikira sales
       .in('payment_type', ['cod', 'fpx_payment']);
@@ -236,6 +237,7 @@ async function fetchSubs(admin, from, to) {
     if (to)   q = q.lte('created_at', to);
     return q;
   });
+  return attachActualPostage(admin, rows);   // caj pos sebenar NinjaVan (SOA) → calcPostage
 }
 
 async function fetchAds(admin, spendFrom, spendTo) {
@@ -278,7 +280,7 @@ export async function GET(req) {
         fetchSubs(admin, range.from, range.to),
         fetchAds(admin, range.firstDay, range.lastDay),
         selectAll(() => admin.from('submissions')
-          .select('source, payment_type')
+          .select('id, source, payment_type')
           .eq('payment_status', 'completed')
           .not('returned_at', 'is', null)
           .gte('created_at', range.from)
@@ -328,7 +330,7 @@ export async function GET(req) {
       // Caj FPX & kos shipping order return
       const fpxCount  = subs.filter(x => x.payment_type === 'fpx_payment').length;
       const fpxFee    = r2(fpxCount * FPX_FEE);
-      const returned  = returnedRes.data || [];
+      const returned  = await attachActualPostage(admin, returnedRes.data || []);   // caj pos + return sebenar NinjaVan
       const returnPostage = calcPostageShared(returned);
 
       const revenue      = totals.revenue;

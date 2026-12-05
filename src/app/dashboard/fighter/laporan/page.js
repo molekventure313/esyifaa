@@ -121,7 +121,7 @@ export default function FighterReportPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.65rem', marginBottom: '1rem' }}>
             <Stat t={t} label="Sales" value={rm(T.sales)} sub={`${T.orders} order${T.returns ? ` · ${T.returns} return` : ''}`} />
             <Stat t={t} label="Kos stok HQ" value={rm(T.stock)} sub="Harga stok HQ (kos + markup)" />
-            <Stat t={t} label="Pos" value={rm(T.postage)} sub={T.returnCost ? `+ kos return ${rm(T.returnCost)}` : 'RM4.50 / parcel, +RM2 COD'} />
+            <Stat t={t} label="Pos" value={rm(T.postage)} sub={T.returnCost ? `+ kos return ${rm(T.returnCost)}` : 'caj sebenar NinjaVan (anggaran RM4.50 +RM2 COD sebelum SOA)'} />
             <Stat t={t} label="Ads" value={rm(T.ads)} sub={`ROAS ${roasTxt(T.roas)}`} color="#60A5FA" />
             <Stat t={t} label="Untung bersih" value={rm(T.profit)} sub={margin == null ? '—' : `${margin}% dari sales`} color={profitColor(T.profit)} />
           </div>

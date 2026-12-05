@@ -3,6 +3,7 @@
 // Tiada data pelanggan (nama/telefon/alamat) didedahkan — hanya agregat & prestasi ads.
 import crypto from 'node:crypto';
 import { parseAmount, calcCOGS } from '@/lib/marketer-calc';
+import { attachActualPostage } from '@/lib/ninjavan/postage';
 import { fetchProductCosts, productOf, PRODUCTS, DIGITAL_AD, AD_PRODUCT_KEYS } from '@/lib/products';
 import { resolveOwner, applyOwner } from '@/lib/team';
 import { buildReport, periodRange, fetchAll, PERIODS, SST_RATE } from './report';
@@ -561,6 +562,7 @@ async function ordersSummary(admin, profile, { period, from, to }, product) {
       .order('created_at')),
     isFighter ? fighterCosts(admin, profile.id) : fetchProductCosts(admin),
   ]);
+  if (!isFighter) await attachActualPostage(admin, subs);   // caj pos sebenar NinjaVan → COGS
 
   const groups = { by_day: {}, by_product: {}, by_payment: {}, by_source: {}, by_utm: {} };
   const total = { orders: 0, revenue: 0, cogs: 0 };

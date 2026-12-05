@@ -101,11 +101,23 @@ export function calcProductCOGS(arr, { sabunCost = 0, kasturiCost = 0, garamCost
   return parseFloat((u.sabun * sabunCost + u.kasturi * kasturiCost + u.garam * garamCost).toFixed(2));
 }
 
-// Postage sahaja — FPX RM4, COD RM6 untuk order produk fizikal
+// Anggaran pos bila caj sebenar NinjaVan belum ada (order zaman CSV / parcel belum muncul dalam SOA)
+export const EST_POSTAGE_FPX = 4;
+export const EST_POSTAGE_COD = 6;
+
+/**
+ * Kos pos satu order fizikal. Guna caj SEBENAR NinjaVan (s.nv_postage — diisi oleh attachActualPostage dari
+ * lib/ninjavan/postage.js: COD fee + pos + SST dari SOA) bila ada; jika tiada → anggaran FPX RM4 / COD RM6.
+ */
+export function postageOf(s) {
+  if (!isPhysical(s)) return 0;
+  if (typeof s.nv_postage === 'number') return s.nv_postage;
+  return s.payment_type === 'cod' ? EST_POSTAGE_COD : s.payment_type === 'fpx_payment' ? EST_POSTAGE_FPX : 0;
+}
+
+// Postage sahaja — caj sebenar NinjaVan jika ada, jika tiada anggaran FPX RM4 / COD RM6 (order produk fizikal)
 export function calcPostage(arr) {
-  const fpx = arr.filter(s => isPhysical(s) && s.payment_type === 'fpx_payment').length;
-  const cod = arr.filter(s => isPhysical(s) && s.payment_type === 'cod').length;
-  return fpx * 4 + cod * 6;
+  return parseFloat(arr.reduce((n, s) => n + postageOf(s), 0).toFixed(2));
 }
 
 // COGS — kos produk (sabun + kasturi + garam, termasuk add-on) + postage

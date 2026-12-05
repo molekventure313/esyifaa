@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { parseAmount, calcCOGS as calcCOGSShared } from '@/lib/marketer-calc';
 import { ownerScope } from '@/lib/team';
+import { attachActualPostage } from '@/lib/ninjavan/postage';
 import { selectAll } from '@/lib/supabase/fetch-all';
 import { COST_SKUS, sabunUnitCost } from '@/lib/products';
 
@@ -83,7 +84,7 @@ export async function GET(req) {
       adminClient.from('stock_summary').select('sku, avg_cost_per_unit').in('sku', COST_SKUS),
     ]);
 
-    const subs = submissions || [];
+    const subs = await attachActualPostage(adminClient, submissions || []);   // caj pos sebenar NinjaVan
     const ads  = adsSpend  || [];
 
     // Build cost map

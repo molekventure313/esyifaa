@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { productUnits, calcPostage } from '@/lib/marketer-calc';
+import { attachActualPostage } from '@/lib/ninjavan/postage';
+import { fetchAllRows } from '@/lib/supabase/fetch-all';
 import { ownerScope } from '@/lib/team';
 import { COST_SKUS, sabunUnitCost } from '@/lib/products';
 // Akses: super_admin sahaja — role 'admin' ialah staff order (lihat src/lib/auth.js)
@@ -89,7 +91,12 @@ function spLabel(source) {
 }
 
 // ─── Query Helper ────────────────────────────────────────────────────────────
-async function queryOrders(adminClient, { from, to }, marketer_id) {
+// Paginasi — Supabase hadkan 1000 baris satu query (tanpa ini jualan tempoh panjang terpotong pada 1000 order)
+async function queryOrders(adminClient, range, marketer_id) {
+  return fetchAllRows(() => buildOrdersQuery(adminClient, range, marketer_id));
+}
+
+function buildOrdersQuery(adminClient, { from, to }, marketer_id) {
   let q = adminClient
     .from('submissions')
     .select('id, full_name, phone, source, payment_type, payment_status, amount_paid, notes, problem, qty, order_channel, created_at')
@@ -104,10 +111,7 @@ async function queryOrders(adminClient, { from, to }, marketer_id) {
 
   if (from) q = q.gte('created_at', from.toISOString());
   if (to)   q = q.lte('created_at', to.toISOString());
-
-  const { data, error } = await q;
-  if (error) throw error;
-  return data || [];
+  return q;
 }
 
 // ─── Aggregate ───────────────────────────────────────────────────────────────
@@ -192,6 +196,7 @@ export async function GET(req) {
       adminClient.from('stock_summary').select('sku, avg_cost_per_unit').in('sku', COST_SKUS),
     ]);
 
+    await attachActualPostage(adminClient, currentOrders);   // caj pos sebenar NinjaVan (SOA) → calcPostage
     const totals   = aggregate(currentOrders);
     const prevAgg  = aggregate(previousOrders);
 
@@ -203,7 +208,7 @@ export async function GET(req) {
     const garam_cost   = stockMap['GPM-500G'] || 0;
 
     // COGS — fungsi bersama (lib/marketer-calc): kuantiti ikut teks pakej (Unit/Pek/Botol),
-    // Kasturi produk utama, add-on & hadiah percuma. Postage: kos pos sebenar (FPX RM4 / COD RM6).
+    // Kasturi produk utama, add-on & hadiah percuma. Postage: caj sebenar NinjaVan (SOA); tiada → anggaran FPX RM4 / COD RM6.
     const units        = productUnits(currentOrders);
     const units_sold   = units.sabun;
     const sabun_cogs   = parseFloat((units.sabun * sabun_cost).toFixed(2));
@@ -217,6 +222,7 @@ export async function GET(req) {
     const garam_addon_count = 0;   // dah termasuk dalam garam_units
     const fpx_physical = currentOrders.filter(o => o.payment_type === 'fpx_payment' && calcPostage([o]) > 0).length;
     const cod_physical = currentOrders.filter(o => o.payment_type === 'cod' && calcPostage([o]) > 0).length;
+    const postage_actual = currentOrders.filter(o => typeof o.nv_postage === 'number' && calcPostage([o]) > 0).length;   // order guna caj sebenar SOA
 
     const gross_pnl    = parseFloat((totals.revenue - total_cogs - postage_total).toFixed(2));
     const gross_margin = totals.revenue > 0
@@ -275,7 +281,7 @@ export async function GET(req) {
           // Garam Pengasihan
           garam_units, garam_addon_count, garam_cost, garam_cogs,
           // Postage
-          fpx_physical, cod_physical, postage_total,
+          fpx_physical, cod_physical, postage_total, postage_actual,
           // Totals
           total_cogs,
           cogs: total_cogs,      // backward compat untuk UI

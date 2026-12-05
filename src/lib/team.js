@@ -1,5 +1,6 @@
 // Teamsale — helper server (ketua marketer & ahli team).
 import { parseAmount, calcCOGS } from '@/lib/marketer-calc';
+import { attachActualPostage } from '@/lib/ninjavan/postage';
 import { fetchAllRows } from '@/lib/supabase/fetch-all';
 
 const r2 = n => parseFloat((n || 0).toFixed(2));
@@ -41,7 +42,7 @@ export async function fetchMembersMonth(admin, ids, range) {
       .gte('spend_date', range.firstDay)
       .lte('spend_date', range.lastDay)),
   ]);
-  return { subs, ads };
+  return { subs: await attachActualPostage(admin, subs), ads };   // caj pos sebenar NinjaVan
 }
 
 // Ringkasan satu ahli dari data yang dah diambil

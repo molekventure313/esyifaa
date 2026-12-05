@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import * as XLSX from 'xlsx';
 import { NV_ENV } from './api';
 import { parseSoa, ymd } from './soa-parse';
+import { fighterPostageOf } from './shipments';
 
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const OPEN = ['mismatch', 'not_delivered'];
@@ -258,11 +259,70 @@ export async function recomputeShipmentCharges(db, trackings) {
       nv_soa_type: last.soa_type || null, nv_charged_at: last.batch_date || null,
     } : { nv_cod_fee: null, nv_delivery_fee: null, nv_sst: null, nv_charge_total: null, nv_net: null, nv_soa_type: null, nv_charged_at: null };
     const { data, error } = await db.from('ninjavan_shipments').update({ ...patch, updated_at: now })
-      .eq('env', NV_ENV).eq('tracking_number', tn).select('id');
+      .eq('env', NV_ENV).eq('tracking_number', tn).select('id, fighter_id, fighter_order_id, tracking_number, cod_amount, nv_charge_total');
     if (error) throw new Error(error.message);
     updated += data?.length || 0;
+    // Parcel fighter (akaun NinjaVan HQ): caj pos dalam bil fighter = caj sebenar NinjaVan
+    for (const sh of (data || []).filter(x => x.fighter_id)) {
+      try { await syncFighterPostage(db, sh); } catch (e) { console.error('[nv-charge] lejar fighter gagal:', sh.tracking_number, e.message); }
+    }
   });
   return updated;
+}
+
+/**
+ * Selaraskan caj pos parcel fighter dalam fighter_ledger dengan caj SEBENAR NinjaVan (nv_charge_total).
+ * Caj asal (kind 'postage', shipment_id) dibuat semasa HQ pack ikut anggaran (RM4.50, +RM2 COD).
+ *  - belum masuk bil & tiada pelarasan → kemas kini amaun caj asal terus
+ *  - sudah masuk bil → tambah baris pelarasan 'postage' (beza) bertanda [NV <tracking>]
+ *  - tiada caj asal → cipta caj pos ikut caj sebenar
+ * Caj sebenar dibuang (undo batch) → kembali kepada anggaran.
+ */
+async function syncFighterPostage(db, sh) {
+  const marker = `[NV ${sh.tracking_number}]`;
+  const [{ data: base, error: e1 }, { data: adj, error: e2 }] = await Promise.all([
+    db.from('fighter_ledger').select('id, amount, bill_id, notes').eq('shipment_id', sh.id).eq('kind', 'postage').maybeSingle(),
+    db.from('fighter_ledger').select('id, amount').eq('kind', 'postage').is('shipment_id', null).eq('fighter_id', sh.fighter_id).like('notes', `%${marker}%`),
+  ]);
+  if (e1 || e2) throw new Error((e1 || e2).message);
+  const actual = sh.nv_charge_total === null || sh.nv_charge_total === undefined ? null : Number(sh.nv_charge_total);
+  if (!base && actual === null) return;
+  const target = round2(actual ?? fighterPostageOf(sh));
+  const current = round2((base ? Number(base.amount) : 0) + (adj || []).reduce((n, r) => n + Number(r.amount), 0));
+  const diff = round2(target - current);
+  if (Math.abs(diff) < 0.005) return;
+  const label = actual === null ? 'anggaran' : 'caj sebenar NinjaVan';
+  if (!base) {
+    const { error } = await db.from('fighter_ledger').insert({
+      fighter_id: sh.fighter_id, order_id: sh.fighter_order_id, shipment_id: sh.id, kind: 'postage', sku: null, qty: 0, cost_price: 0, markup: 0,
+      amount: target, notes: `Pos NinjaVan ${sh.tracking_number} (${label})`,
+    });
+    if (error) throw new Error(error.message);
+  } else if (!base.bill_id && !(adj || []).length) {
+    const notes = `${String(base.notes || '').replace(/ · (caj sebenar NinjaVan|anggaran)$/, '')} · ${label}`;
+    const { error } = await db.from('fighter_ledger').update({ amount: target, notes }).eq('id', base.id);
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await db.from('fighter_ledger').insert({
+      fighter_id: sh.fighter_id, order_id: sh.fighter_order_id, shipment_id: null, kind: 'postage', sku: null, qty: 0, cost_price: 0, markup: 0,
+      amount: diff, notes: `Pelarasan pos ${marker} → ${label} RM${target.toFixed(2)}`,
+    });
+    if (error) throw new Error(error.message);
+  }
+}
+
+/** Kira semula caj (dan lejar pos fighter) bagi semua parcel — atau parcel fighter sahaja */
+export async function recomputeAllCharges(db, { fighterOnly = false } = {}) {
+  const tns = [];
+  for (let off = 0; ; off += 1000) {
+    let q = db.from('ninjavan_shipments').select('tracking_number').eq('env', NV_ENV).not('tracking_number', 'is', null).range(off, off + 999);
+    if (fighterOnly) q = q.not('fighter_order_id', 'is', null);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    tns.push(...(data || []).map(r => r.tracking_number));
+    if (!data || data.length < 1000) break;
+  }
+  return recomputeShipmentCharges(db, tns);
 }
 
 /** Simpan fail asal (persendirian) — gagal simpan tidak menggagalkan import */

@@ -1,5 +1,6 @@
 // Ads Hub — gabung prestasi Meta (cache) dengan order sebenar (submissions) → ROAS sebenar. Server sahaja.
 import { parseAmount, calcCOGS } from '@/lib/marketer-calc';
+import { attachActualPostage } from '@/lib/ninjavan/postage';
 import { fetchProductCosts, productOf, DIGITAL_AD } from '@/lib/products';
 import { resolveOwner, applyOwner } from '@/lib/team';
 import { campaignProducts } from './spend';
@@ -119,6 +120,7 @@ export async function buildReport(admin, marketerId, { period, from, to, adId, p
     isFighter ? fighterCosts(admin, marketerId) : fetchProductCosts(admin),
   ]);
   if (connErr) throw new Error(connErr.message);
+  if (!isFighter) await attachActualPostage(admin, subs);   // caj pos sebenar NinjaVan → COGS
 
   let ads = allAds;
   if (product) {

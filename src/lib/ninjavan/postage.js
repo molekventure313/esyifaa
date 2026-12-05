@@ -1,0 +1,48 @@
+// Caj pos SEBENAR NinjaVan setiap order HQ (dari SOA — ninjavan_shipments.nv_charge_total) untuk kiraan untung.
+// attachActualPostage(db, subs) isi s.nv_postage → calcPostage / calcCOGS (marketer-calc) guna nilai ini.
+import { EST_POSTAGE_COD, EST_POSTAGE_FPX } from '@/lib/marketer-calc';
+import { NV_ENV } from './api';
+import { statusGroupOf } from './shipments';
+
+const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+
+/**
+ * Untuk setiap order (perlu `id`) yang ada parcel NinjaVan berbayar caj:
+ *   nv_postage = jumlah caj sebenar semua parcel order itu (termasuk caj return / parcel lama yang diganti)
+ *                + anggaran bagi parcel aktif terkini yang belum muncul dalam SOA.
+ * Order tanpa caj langsung → nv_postage tidak diset (calcPostage guna anggaran seperti dulu).
+ * Mengubah objek dalam `subs` (mutasi) dan memulangkan `subs`.
+ */
+export async function attachActualPostage(db, subs) {
+  const ids = [...new Set((subs || []).map(s => s?.id).filter(Boolean))];
+  if (!ids.length) return subs;
+  const byOrder = {};
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+  for (let i = 0; i < chunks.length; i += 6) {
+    const res = await Promise.all(chunks.slice(i, i + 6).map(c => db.from('ninjavan_shipments')
+      .select('submission_id, status, event, cod_amount, nv_charge_total, created_at')
+      .eq('env', NV_ENV).in('submission_id', c)));
+    for (const { data, error } of res) {
+      if (error) {
+        if (/nv_charge_total/.test(error.message)) return subs;   // migration 048 belum dijalankan → kekal anggaran
+        throw new Error(error.message);
+      }
+      for (const r of data || []) (byOrder[r.submission_id] ||= []).push(r);
+    }
+  }
+  for (const s of subs) {
+    const ships = byOrder[s?.id];
+    if (!ships?.length) continue;
+    const charged = ships.filter(x => x.nv_charge_total !== null && x.nv_charge_total !== undefined);
+    if (!charged.length) continue;
+    let total = charged.reduce((n, x) => n + Number(x.nv_charge_total), 0);
+    const latest = ships.filter(x => !['cancelled', 'failed'].includes(statusGroupOf(x)))
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+    if (latest && (latest.nv_charge_total === null || latest.nv_charge_total === undefined)) {
+      total += Number(latest.cod_amount) > 0 ? EST_POSTAGE_COD : EST_POSTAGE_FPX;
+    }
+    s.nv_postage = round2(total);
+  }
+  return subs;
+}

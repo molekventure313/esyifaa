@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { monthRange, fetchProductCosts, buildMonthlyBreakdown } from '@/lib/products';
+import { attachActualPostage } from '@/lib/ninjavan/postage';
 // Akses: super_admin sahaja — role 'admin' ialah staff order (lihat src/lib/auth.js)
 
 // GET /api/admin/ads-spend/hq-daily?month=YYYY-MM
@@ -22,7 +23,7 @@ export async function GET(req) {
 
     const [{ data: subs }, { data: ads }, costs] = await Promise.all([
       adminClient.from('submissions')
-        .select('amount_paid, notes, problem, source, qty, payment_type, created_at')
+        .select('id, amount_paid, notes, problem, source, qty, payment_type, created_at')
         .is('marketer_id', null)
         .eq('payment_status', 'completed')
         .is('returned_at', null)
@@ -37,6 +38,7 @@ export async function GET(req) {
       fetchProductCosts(adminClient),
     ]);
 
+    await attachActualPostage(adminClient, subs || []);   // caj pos sebenar NinjaVan → COGS
     const { days, productSummary } = buildMonthlyBreakdown({ subs: subs || [], ads: ads || [], range, costs });
 
     const sum = k => parseFloat(days.reduce((t, d) => t + d[k], 0).toFixed(2));

@@ -454,8 +454,12 @@ export default function AdminDashboardPage() {
                     {formatRM(pnl.postage_total ?? 0)}
                   </div>
                   <div style={{ fontSize: '0.68rem', color: textMuted, marginTop: '0.15rem', lineHeight: 1.5 }}>
-                    {(pnl.fpx_physical ?? 0) > 0 && <div>FPX: {pnl.fpx_physical}×RM4</div>}
-                    {(pnl.cod_physical ?? 0) > 0 && <div>COD: {pnl.cod_physical}×RM6</div>}
+                    {((pnl.fpx_physical ?? 0) > 0 || (pnl.cod_physical ?? 0) > 0) && <div>FPX {pnl.fpx_physical ?? 0} · COD {pnl.cod_physical ?? 0}</div>}
+                    {((pnl.fpx_physical ?? 0) + (pnl.cod_physical ?? 0)) > 0 && (
+                      <div title="Caj sebenar dari SOA NinjaVan (COD fee + pos + SST). Order tanpa caj lagi guna anggaran FPX RM4 / COD RM6.">
+                        caj sebenar {pnl.postage_actual ?? 0} · anggaran {(pnl.fpx_physical ?? 0) + (pnl.cod_physical ?? 0) - (pnl.postage_actual ?? 0)}
+                      </div>
+                    )}
                     {!(pnl.fpx_physical ?? 0) && !(pnl.cod_physical ?? 0) && <div>—</div>}
                   </div>
                 </div>

@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { parseAmount, calcCOGS, commissionPctFor, calcKomisen, calcLeaderPay, TEAMSALE_PCT, LEADER_OVERRIDE_PCT } from '@/lib/marketer-calc';
 import { getTeam, fetchMembersMonth, memberSummary } from '@/lib/team';
+import { attachActualPostage } from '@/lib/ninjavan/postage';
 import { monthRange, fetchProductCosts, buildMonthlyBreakdown } from '@/lib/products';
 import { selectAll } from '@/lib/supabase/fetch-all';
 
@@ -43,7 +44,7 @@ export async function GET(req) {
       fetchProductCosts(adminClient),
     ]);
 
-    const subs = submissions || [];
+    const subs = await attachActualPostage(adminClient, submissions || []);   // caj pos sebenar NinjaVan
     const ads  = adsSpend || [];
 
     const totalSales = subs.reduce((sum, s) => sum + parseAmount(s), 0);
