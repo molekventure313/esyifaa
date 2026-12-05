@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { guard, OWNER } from '@/lib/auth';
+import { listTestimonials, reviewTestimonial } from '@/lib/fb-comments/testimonials';
 import { overview, syncPages, updatePage, updateKnowledge, actOnComment, draftPending, backfillPage } from '@/lib/fb-comments/server';
 
 // Auto-reply komen Facebook Page — mod cadang (owner sahaja)
@@ -7,6 +8,8 @@ import { overview, syncPages, updatePage, updateKnowledge, actOnComment, draftPe
 // POST { action: 'sync_pages' }                           → tarik page dari token HQ + setiap ejen AI
 // POST { action: 'update_page', page_id, enabled?, guide?, marketer_id? }
 // POST { action: 'update_knowledge', product, knowledge, link } | { ..., reset: true }   → pengetahuan & link order produk
+// GET ?tab=testimonials                                   → testimoni dari komen (calon + diluluskan + ditolak)
+// POST { action: 'review_testimonial', id, status?: pending|approved|rejected, product?, summary? }
 // POST { action: 'reply'|'hide'|'skip'|'redraft', comment_id, text? }
 // POST { action: 'backfill', page_id }                    → tarik komen lama (14 hari) page itu
 // POST { action: 'draft_now' }                           → jana draf sekarang (tanpa tunggu cron)
@@ -20,6 +23,7 @@ export async function GET(req) {
   if (g.error) return g.error;
   try {
     const sp = new URL(req.url).searchParams;
+    if (sp.get('tab') === 'testimonials') return NextResponse.json({ success: true, ...(await listTestimonials(g.admin)) });
     const tab = sp.get('tab') === 'done' ? 'done' : 'pending';
     return NextResponse.json({ success: true, ...(await overview(g.admin, { tab, account: sp.get('account') || '', page: sp.get('page') || '' })) });
   } catch (e) { return err(e); }
@@ -34,6 +38,7 @@ export async function POST(req) {
       case 'sync_pages': return NextResponse.json({ success: true, ...(await syncPages(g.admin)) });
       case 'update_page': await updatePage(g.admin, String(body.page_id || ''), body); return NextResponse.json({ success: true });
       case 'update_knowledge': await updateKnowledge(g.admin, body); return NextResponse.json({ success: true });
+      case 'review_testimonial': await reviewTestimonial(g.admin, { id: body.id, status: body.status, product: body.product, summary: body.summary, userId: g.user.id }); return NextResponse.json({ success: true });
       case 'backfill': return NextResponse.json({ success: true, ...(await backfillPage(g.admin, String(body.page_id || ''))) });
       case 'draft_now': return NextResponse.json({ success: true, ...(await draftPending(g.admin)) });
       case 'reply': case 'hide': case 'skip': case 'redraft':

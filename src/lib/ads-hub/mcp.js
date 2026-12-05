@@ -14,6 +14,7 @@ import { syncFromMcp } from './mcp-sync';
 import { createRule, describeRule, ruleTemplates, applyRuleTemplates } from './automation';
 import { fighterOrderRows, fighterCosts, FIGHTER_SLUGS } from './fighter';
 import { STOCK_TOOLS, STOCK_NAMES, callStockTool } from './mcp-stock';
+import { forAds as testimonialsForAds } from '@/lib/fb-comments/testimonials';
 
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 export const SERVER_INFO = { name: 'esyifa', title: 'E-Syifa Ads Hub', version: '1.0.0' };
@@ -95,6 +96,11 @@ export const TOOLS = [
     name: 'get_activity',
     description: 'Aktiviti Ads Hub terkini: log tindakan, tindakan berjadual, peraturan auto, dan amaran/cadangan yang masih terbuka.',
     inputSchema: obj({}),
+  },
+  {
+    name: 'get_testimonials',
+    description: 'Testimoni pelanggan sebenar dari komen Facebook yang HQ sudah luluskan (ringkasan + teks komen, tanpa nama). Guna sebagai RUJUKAN ANGLE sebelum pilih angle / tulis hook, ad copy & skrip: cari masalah dan perubahan yang kerap disebut pelanggan, kemudian olah dengan ayat sendiri. Jangan petik bulat-bulat, jangan guna nama, jangan tambah dakwaan menyembuh / jaminan hasil.',
+    inputSchema: obj({ product: enm(PRODUCTS.map(p => p.key), 'Tapis ikut produk. Kosong = semua produk.'), limit: int('Bilangan maksimum (lalai 30, maks 100), terbaru dulu') }),
   },
   {
     name: 'sync_meta_data',
@@ -408,6 +414,7 @@ export async function callTool(admin, keyProfile, name, rawInput = {}) {
   };
 
   if (name === 'sync_meta_data') return syncFromMcp(admin, mid, input);
+  if (name === 'get_testimonials') return testimonialsForAds(admin, input);
 
   if (name === 'list_rules') {
     const { data, error } = await admin.from('meta_rules').select('*').eq('marketer_id', mid).order('id');
@@ -602,4 +609,5 @@ Mula dengan get_account_info. Untuk keputusan ads, percaya ROAS/profit dari orde
 Akaun TANPA token (meta.source 'mcp' atau belum disambung — kebanyakan marketer): cipta & urus ads melalui MCP Meta Ads rasmi dengan url_tags dari get_account_info (WAJIB utm_content={{ad.id}}), dan hantar belanja harian dari MCP Meta Ads ke sync_meta_data (cadangan setiap pagi: semalam & hari ini) supaya Ads Hub & ads spend terisi automatik.
 Peraturan auto Ads Hub: list_rules, list_rule_templates, apply_rule_templates, create_rule, update_rule, delete_rule — terangkan peraturan dalam bahasa mudah (syarat → tindakan, mod) dan dapatkan persetujuan pengguna sebelum cipta/ubah/padam.
 Akaun dengan token (HQ) ada alat autopilot (autopilot_status, request_upload, upload_video, video_status, launch_ad, prepare_launch, complete_launch, cancel_launch, set_ad_status untuk pause/hidupkan ad dalam kempen autopilot). Suis & had autopilot ditetapkan di Ads Hub → Tetapan. Kelulusan ikut MOD setiap akaun (autopilot_status.mode & approval, ditetapkan HQ): manual = launch_ad / prepare_launch HANYA selepas pengguna meluluskan draf angle, ad copy, skrip VO dan storyboard; shadow / veto / auto = jalankan kitaran penuh ikut SOP templat strategi + arahan khusus akaun TANPA tunggu kelulusan (shadow: launch_ad hanya merekod cadangan), dan laporkan setiap tindakan. Jangan langgar SOP; berhenti & tanya pengguna bila SOP kata begitu atau server menolak. Jika Meta tolak creative/ad dari app E-Syifa, guna prepare_launch → cipta ad melalui MCP Meta Ads rasmi → complete_launch. HAD KADAR META: jika ralat "Too Many API Calls" / "HAD KADAR META", berhenti panggil alat Meta dan tunggu sekurang-kurangnya minit yang dinyatakan (min 5) sebelum cuba semula dengan client_ref sama; jangan cuba semula serta-merta dan jangan tukar ke laluan hibrid. Jimatkan panggilan: panggil autopilot_status sekali sahaja setiap kitaran. Strategi akaun (macam peraturan): list_strategy_templates → use_strategy_template salin templat HQ jadi versi sendiri → update_my_strategy edit SOP/had versi itu; arahan ringkas tambahan dengan set_account_notes. Semua perubahan strategi hanya selepas pengguna setuju dengan teks penuh.
+Testimoni: get_testimonials pulangkan testimoni pelanggan sebenar (komen Facebook yang HQ luluskan) — semak sebelum pilih angle / tulis copy baru dan guna sebagai rujukan angle sahaja (olah semula, tanpa nama, tanpa dakwaan menyembuh).
 Stok HQ (key HQ sahaja): get_stock (baki & pergerakan), add_stock (batch masuk: SKU, kuantiti, kos seunit), adjust_stock (kiraan fizikal / rosak, nota wajib). Order COD/FPX menolak stok automatik — jangan tolak stok order secara manual.`;

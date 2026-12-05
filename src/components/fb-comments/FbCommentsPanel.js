@@ -22,6 +22,8 @@ export default function FbCommentsPanel() {
   const [fAccount, setFAccount] = useState('');   // tapis komen: id akaun | 'none' | '' (semua)
   const [fPage, setFPage] = useState('');
   const seq = useRef(0);
+  const [testi, setTesti] = useState(null);   // senarai testimoni (tab Testimoni)
+  const [tStatus, setTStatus] = useState('pending');
   const [know, setKnow] = useState({});       // produk → { knowledge, link } yang sedang diedit
   const [showOther, setShowOther] = useState(false);   // papar page yang belum ditetapkan akaun
 
@@ -48,6 +50,10 @@ export default function FbCommentsPanel() {
       const j = await (await fetch(`${API}?${qs}`)).json();
       if (mine !== seq.current) return;   // jawapan lama (tab / tapisan dah bertukar) — abaikan
       if (j.success) setData(j); else showToast(j.error || 'Gagal muat komen', 'error');
+      if (which === 'testimonials') {
+        const t = await (await fetch(`${API}?tab=testimonials`)).json();
+        if (t.success) setTesti(t.testimonials); else showToast(t.error || 'Gagal muat testimoni', 'error');
+      }
     } catch (e) { showToast(e.message, 'error'); }
   }, [tab, fAccount, fPage, showToast]);
   // Tukar tab / tapisan: kosongkan senarai dulu supaya komen tab lama tak dipaparkan dengan butang tab baru
@@ -204,6 +210,33 @@ export default function FbCommentsPanel() {
     );
   };
 
+  const T_STATUS = [['pending', 'Menunggu'], ['approved', 'Diluluskan'], ['rejected', 'Ditolak']];
+  const renderTestimonial = x => {
+    const working = busy.endsWith(`t${x.id}`);
+    const review = (status, msg) => post(`${status}t${x.id}`, { action: 'review_testimonial', id: x.id, status }, msg);
+    return (
+      <div key={x.id} style={card}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.75rem', color: muted }}>
+          <span>{pageName(x.page_id)} · {fmtDateTime(x.commented_at)}</span>
+          <a href={x.permalink || `https://www.facebook.com/${x.comment_id}`} target="_blank" rel="noreferrer" style={{ color: '#3B82F6' }}>Buka di Facebook ↗</a>
+        </div>
+        <div style={{ background: subBg, border, borderRadius: 8, padding: '0.6rem 0.75rem', margin: '0.5rem 0', fontSize: '0.88rem', overflowWrap: 'anywhere' }}>
+          <strong>{x.from_name || 'Pengguna'}</strong>: {x.message}
+        </div>
+        {x.summary && <div style={{ fontSize: '0.8rem', marginBottom: '0.5rem' }}><span style={{ color: muted }}>Ringkasan AI:</span> {x.summary}</div>}
+        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <select aria-label="Produk testimoni" value={x.product || ''} disabled={working} style={selectStyle}
+            onChange={e => post(`productt${x.id}`, { action: 'review_testimonial', id: x.id, product: e.target.value }, 'Produk dikemas kini')}>
+            <option value="">— produk tak pasti —</option>
+            {products.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
+          </select>
+          {x.status !== 'approved' && <button style={btn('#16A34A', working)} disabled={working} onClick={() => review('approved', 'Testimoni diluluskan — ejen iklan boleh rujuk')}>Lulus</button>}
+          {x.status !== 'rejected' && <button style={ghost(working)} disabled={working} onClick={() => review('rejected', x.status === 'approved' ? 'Testimoni dikeluarkan' : 'Ditolak')}>{x.status === 'approved' ? 'Keluarkan' : 'Tolak'}</button>}
+        </div>
+      </div>
+    );
+  };
+
   const renderPage = p => {
     const guide = guides[p.page_id] ?? p.guide ?? '';
     const dirty = guide !== (p.guide ?? '');
@@ -275,11 +308,12 @@ export default function FbCommentsPanel() {
           {tabBtn('done', 'Selesai')}
           {tabBtn('pages', `Tetapan page${data ? ` (${mine.filter(p => p.enabled).length}/${mine.length})` : ''}`)}
           {tabBtn('knowledge', 'Pengetahuan produk')}
+          {tabBtn('testimonials', `Testimoni${data?.testimonial_pending ? ` (${data.testimonial_pending})` : ''}`)}
         </div>
         <div style={{ display: 'flex', gap: '0.4rem' }}>
           {tab === 'pending' && (
             <button style={ghost(!!busy)} disabled={!!busy}
-              onClick={() => post('draft', { action: 'draft_now' }, j => j.drafted ? `${j.drafted} draf dijana` : (j.error || 'Tiada komen baru untuk didraf'))}>
+              onClick={() => post('draft', { action: 'draft_now' }, j => j.drafted ? `${j.drafted} draf dijana${j.testimonials ? ` · ${j.testimonials} calon testimoni` : ''}` : (j.error || 'Tiada komen baru untuk didraf'))}>
               {busy === 'draft' ? 'Menjana…' : '✨ Jana draf sekarang'}
             </button>
           )}
@@ -356,6 +390,22 @@ export default function FbCommentsPanel() {
               </div>
             </div>
             {products.map(renderKnowledge)}
+          </>
+        ) : tab === 'testimonials' ? (
+          <>
+            <div style={{ ...card, fontSize: '0.8rem' }}>
+              AI tanda komen yang berbentuk testimoni semasa menjana draf. Testimoni yang anda <strong>luluskan</strong> jadi rujukan angle untuk ejen iklan (Miya, Phoenix) — diolah semula, tanpa nama. Yang belum diluluskan tidak dihantar ke mana-mana.
+            </div>
+            <div style={{ marginBottom: '0.9rem' }}>
+              {T_STATUS.map(([v, label]) => (
+                <button key={v} onClick={() => setTStatus(v)} aria-pressed={tStatus === v} style={{ ...ghost(false), marginRight: '0.35rem', fontWeight: tStatus === v ? 700 : 500, background: tStatus === v ? 'rgba(148,163,184,0.22)' : 'transparent' }}>
+                  {label}{testi ? ` (${testi.filter(x => x.status === v).length})` : ''}
+                </button>
+              ))}
+            </div>
+            {!testi ? <div style={{ color: muted, fontSize: '0.85rem' }}>Memuatkan…</div>
+              : testi.filter(x => x.status === tStatus).length ? testi.filter(x => x.status === tStatus).map(renderTestimonial)
+                : <div style={card}>{tStatus === 'pending' ? 'Tiada calon testimoni menunggu. Calon baru muncul bila AI jumpa komen testimoni semasa draf.' : 'Tiada testimoni dalam senarai ini.'}</div>}
           </>
         ) : data.comments.length ? data.comments.map(renderComment)
           : (
