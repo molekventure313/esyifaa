@@ -71,6 +71,30 @@ export default function FbCommentsPanel() {
     finally { setBusy(''); }
   };
 
+  // Jana draf berkelompok (8 komen setiap panggilan) sehingga habis; resetFirst = buang semua draf sedia ada dulu.
+  const draftAll = async resetFirst => {
+    if (resetFirst && !window.confirm('Jana semula SEMUA draf yang sedang menunggu? Draf sedia ada (termasuk yang anda edit tapi belum hantar) akan diganti.')) return;
+    setBusy(resetFirst ? 'redraftall' : 'draft');
+    try {
+      const call = async body => {
+        const j = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json().catch(() => ({}));
+        if (!j.success) throw new Error(j.error || 'Gagal');
+        return j;
+      };
+      if (resetFirst) { await call({ action: 'redraft_all' }); setEdits({}); }
+      let total = 0, testi = 0;
+      for (let i = 0; i < 25; i++) {
+        const j = await call({ action: 'draft_now' });
+        if (!j.drafted) break;
+        total += j.drafted; testi += j.testimonials || 0;
+        showToast(`${total} draf dijana…`, 'success');
+        await load();
+      }
+      showToast(total ? `${total} draf dijana${testi ? ` · ${testi} calon testimoni` : ''}` : 'Tiada komen baru untuk didraf', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setBusy(''); await load(); }
+  };
+
   const btn = (bg, disabled) => ({
     padding: '0.4rem 0.8rem', borderRadius: 6, border: 'none', fontSize: '0.78rem', fontWeight: 600,
     cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, background: bg, color: '#fff',
@@ -161,7 +185,7 @@ export default function FbCommentsPanel() {
               <button style={ghost(working)} disabled={working}
                 onClick={() => post(`skip${k}`, { action: 'skip', comment_id: k }, 'Dilangkau')}>Langkau</button>
               <button style={ghost(working)} disabled={working}
-                onClick={() => { setEdits(s => { const n = { ...s }; delete n[k]; return n; }); post(`redraft${k}`, { action: 'redraft', comment_id: k }, 'Draf akan dijana semula'); }}>Draf semula</button>
+                onClick={() => { setEdits(s => { const n = { ...s }; delete n[k]; return n; }); post(`redraft${k}`, { action: 'redraft', comment_id: k }, j => j.drafted ? 'Draf baru dijana' : 'Draf akan dijana semula sebentar lagi'); }}>{busy === `redraft${k}` ? 'Menjana…' : 'Draf semula'}</button>
               <span style={{ marginLeft: 'auto', fontSize: '0.7rem', color: muted }}>{draft.length}/{MAX_REPLY}</span>
             </div>
           </>
@@ -312,9 +336,14 @@ export default function FbCommentsPanel() {
         </div>
         <div style={{ display: 'flex', gap: '0.4rem' }}>
           {tab === 'pending' && (
-            <button style={ghost(!!busy)} disabled={!!busy}
-              onClick={() => post('draft', { action: 'draft_now' }, j => j.drafted ? `${j.drafted} draf dijana${j.testimonials ? ` · ${j.testimonials} calon testimoni` : ''}` : (j.error || 'Tiada komen baru untuk didraf'))}>
+            <button style={ghost(!!busy)} disabled={!!busy} onClick={() => draftAll(false)}>
               {busy === 'draft' ? 'Menjana…' : '✨ Jana draf sekarang'}
+            </button>
+          )}
+          {tab === 'pending' && (
+            <button style={ghost(!!busy)} disabled={!!busy} title="Buang semua draf yang menunggu dan jana semula ikut arahan, pengetahuan & penutup terkini"
+              onClick={() => draftAll(true)}>
+              {busy === 'redraftall' ? 'Menjana semula…' : '♻️ Jana semula semua draf'}
             </button>
           )}
           {tab === 'pages' && (

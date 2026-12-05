@@ -454,12 +454,17 @@ async function postInfo(admin, postId, token) {
  * Jana draf untuk komen 'new' — satu panggilan AI (satu page, sehingga BATCH komen) setiap larian,
  * supaya muat dalam had masa function Netlify.
  */
-export async function draftPending(admin) {
-  const oldest = check(await admin.from('fb_comments').select('page_id').eq('status', 'new').order('created_at').limit(1));
+export async function draftPending(admin, { commentId } = {}) {
+  // commentId → jana draf untuk komen itu sahaja (butang "Draf semula")
+  let first = admin.from('fb_comments').select('page_id').eq('status', 'new');
+  if (commentId) first = first.eq('comment_id', commentId);
+  const oldest = check(await first.order('created_at').limit(1));
   if (!oldest?.length) return { drafted: 0 };
   const pageId = oldest[0].page_id;
   const page = check(await admin.from('fb_pages').select('*').eq('page_id', pageId).maybeSingle());
-  const batch = check(await admin.from('fb_comments').select('*').eq('status', 'new').eq('page_id', pageId).order('created_at').limit(BATCH));
+  let pick = admin.from('fb_comments').select('*').eq('status', 'new').eq('page_id', pageId);
+  if (commentId) pick = pick.eq('comment_id', commentId);
+  const batch = check(await pick.order('created_at').limit(BATCH));
   const manual = { status: 'drafted', draft_action: 'skip', draft_reply: null, draft_reason: 'AI gagal jana draf — jawab manual' };
 
   // Kira cubaan SEBELUM panggil AI: jika function dibunuh (timeout) di tengah jalan, kelompok sama tak berulang
@@ -545,6 +550,17 @@ export async function draftPending(admin) {
 }
 
 // ---------- Tindakan HQ ----------
+
+/**
+ * Kembalikan SEMUA draf yang masih menunggu kelulusan (termasuk yang AI langkau) kepada 'new' supaya dijana semula
+ * dengan arahan / pengetahuan / penutup terkini. Komen yang sedang dihantar atau sudah selesai tidak disentuh.
+ */
+export async function redraftAll(admin) {
+  const r = check(await admin.from('fb_comments')
+    .update({ status: 'new', draft_action: null, draft_reply: null, draft_reason: null, draft_attempts: 0, updated_at: now() })
+    .eq('status', 'drafted').is('error', null).select('comment_id'));
+  return { reset: r?.length || 0 };
+}
 
 /** action: 'reply' (text wajib) | 'hide' | 'skip' | 'redraft'. Hanya komen yang masih menunggu / gagal. */
 export async function actOnComment(admin, { commentId, action, text, userId }) {
