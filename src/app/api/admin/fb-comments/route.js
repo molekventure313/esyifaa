@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { guard, OWNER } from '@/lib/auth';
-import { overview, syncPages, updatePage, actOnComment, draftPending, backfillPage } from '@/lib/fb-comments/server';
+import { overview, syncPages, updatePage, updateKnowledge, actOnComment, draftPending, backfillPage } from '@/lib/fb-comments/server';
 
 // Auto-reply komen Facebook Page — mod cadang (owner sahaja)
 // GET ?tab=pending|done[&account=<id>|none][&page=<id>]   → page + akaun + komen + status setup
 // POST { action: 'sync_pages' }                           → tarik page dari token HQ + setiap ejen AI
-// POST { action: 'update_page', page_id, enabled?, guide?, product?, marketer_id? }
+// POST { action: 'update_page', page_id, enabled?, guide?, marketer_id? }
+// POST { action: 'update_knowledge', product, knowledge, link } | { ..., reset: true }   → pengetahuan & link order produk
 // POST { action: 'reply'|'hide'|'skip'|'redraft', comment_id, text? }
 // POST { action: 'backfill', page_id }                    → tarik komen lama (14 hari) page itu
 // POST { action: 'draft_now' }                           → jana draf sekarang (tanpa tunggu cron)
@@ -32,6 +33,7 @@ export async function POST(req) {
     switch (body.action) {
       case 'sync_pages': return NextResponse.json({ success: true, ...(await syncPages(g.admin)) });
       case 'update_page': await updatePage(g.admin, String(body.page_id || ''), body); return NextResponse.json({ success: true });
+      case 'update_knowledge': await updateKnowledge(g.admin, body); return NextResponse.json({ success: true });
       case 'backfill': return NextResponse.json({ success: true, ...(await backfillPage(g.admin, String(body.page_id || ''))) });
       case 'draft_now': return NextResponse.json({ success: true, ...(await draftPending(g.admin)) });
       case 'reply': case 'hide': case 'skip': case 'redraft':

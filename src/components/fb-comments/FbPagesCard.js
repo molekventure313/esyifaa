@@ -13,6 +13,7 @@ export default function FbPagesCard({ onClose }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
+  const [all, setAll] = useState(false);   // false = hanya page HQ & ejen AI
 
   const load = useCallback(async () => {
     const j = await fetch(`${API}?tab=pending`).then(r => r.json()).catch(() => ({ success: false, error: 'Gagal hubungi server.' }));
@@ -34,6 +35,8 @@ export default function FbPagesCard({ onClose }) {
   const accLabel = a => `${a.kind === 'hq' ? '🏢' : '🤖'} ${a.name}`;
   const rank = p => { const i = accounts.findIndex(a => a.id === p.marketer_id); return i < 0 ? accounts.length : i; };
   const sorted = [...pages].sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name)));
+  const others = sorted.filter(p => !p.marketer_id).length;
+  const shown = all ? sorted : sorted.filter(p => p.marketer_id);
   const field = { padding: '0.35rem 0.5rem', borderRadius: 6, border: t.border, background: t.headBg, color: t.text, fontSize: '0.8rem', fontFamily: t.ff, maxWidth: '100%' };
   const noToken = accounts.filter(a => !a.has_token);
 
@@ -43,7 +46,7 @@ export default function FbPagesCard({ onClose }) {
         <div>
           <div style={{ fontWeight: 800 }}>📄 Facebook Page · HQ & ejen AI</div>
           <div style={{ fontSize: '0.78rem', color: t.text2, marginTop: 2, maxWidth: 640 }}>
-            Semua page yang token HQ dan ejen AI boleh akses. Tetapkan akaun yang guna setiap page, dan hidupkan auto-reply komen.
+            Page yang HQ dan ejen AI guna. Tetapkan akaun setiap page dan hidupkan auto-reply komen; page lain yang token nampak (cth page marketer) disorok sehingga anda tambah.
             Komen semua page yang hidup masuk ke satu senarai di <Link href="/dashboard/admin/komen-fb" style={{ color: t.accent }}>💬 Komen Facebook</Link> — panduan jawapan setiap page pun di sana.
           </div>
         </div>
@@ -77,7 +80,7 @@ export default function FbPagesCard({ onClose }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {sorted.map(p => (
+                  {shown.map(p => (
                     <tr key={p.page_id} style={{ borderTop: t.rowBorder }}>
                       <td style={{ padding: '0.5rem 0.6rem' }}>
                         <div style={{ fontWeight: 600 }}>{p.name || p.page_id}</div>
@@ -87,7 +90,7 @@ export default function FbPagesCard({ onClose }) {
                       <td style={{ padding: '0.5rem 0.6rem' }}>
                         <select aria-label={`Akaun untuk ${p.name || p.page_id}`} value={p.marketer_id || ''} disabled={!!busy} style={field}
                           onChange={e => post(`acc${p.page_id}`, { action: 'update_page', page_id: p.page_id, marketer_id: e.target.value || null }, 'Akaun page dikemas kini.')}>
-                          <option value="">— belum ditetapkan —</option>
+                          <option value="">{p.marketer_id ? '— keluarkan dari senarai —' : '— pilih akaun —'}</option>
                           {accounts.map(a => <option key={a.id} value={a.id}>{accLabel(a)}</option>)}
                         </select>
                       </td>
@@ -103,6 +106,14 @@ export default function FbPagesCard({ onClose }) {
               </table>
             </div>
           )}
+      {data && others > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <button style={btn(t)} aria-expanded={all} onClick={() => setAll(v => !v)}>
+            {all ? '− Sorok page lain' : `＋ Tambah page (${others} page lain)`}
+          </button>
+          {!all && !shown.length && <span style={{ fontSize: '0.78rem', color: t.text2, marginLeft: 10 }}>Belum ada page ditetapkan — tambah page yang HQ / ejen AI guna.</span>}
+        </div>
+      )}
     </div>
   );
 }

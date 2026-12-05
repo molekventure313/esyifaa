@@ -2,17 +2,15 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from '@/components/ui/Toast';
-import { PRODUCTS, DIGITAL_AD } from '@/lib/products';
 
 // Komen Facebook (HQ owner) — mod cadang: AI draf jawapan, HQ lulus / edit / hide / langkau sebelum dihantar.
 const API = '/api/admin/fb-comments';
-const MAX_REPLY = 600;
+const MAX_REPLY = 900;
 const fmtDateTime = d => d
   ? new Date(d).toLocaleString('ms-MY', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
   : '—';
 const ACTION_LABEL = { reply: '💬 Cadang jawab', hide: '🙈 Cadang hide', skip: '⏭️ Cadang langkau' };
 const STATUS_LABEL = { sent: '✅ Dijawab', hidden: '🙈 Di-hide', skipped: '⏭️ Dilangkau' };
-const PRODUCT_OPTIONS = [...PRODUCTS, DIGITAL_AD];
 
 export default function FbCommentsPanel() {
   const { showToast } = useToast();
@@ -24,6 +22,8 @@ export default function FbCommentsPanel() {
   const [fAccount, setFAccount] = useState('');   // tapis komen: id akaun | 'none' | '' (semua)
   const [fPage, setFPage] = useState('');
   const seq = useRef(0);
+  const [know, setKnow] = useState({});       // produk → { knowledge, link } yang sedang diedit
+  const [showOther, setShowOther] = useState(false);   // papar page yang belum ditetapkan akaun
 
   const [isLightMode, setIsLightMode] = useState(false);
   useEffect(() => {
@@ -85,11 +85,12 @@ export default function FbCommentsPanel() {
   const pageAccount = id => accounts.find(a => a.id === pages.find(p => p.page_id === id)?.marketer_id);
   const selectStyle = { background: subBg, color: text, border, borderRadius: 6, padding: '0.3rem 0.5rem', fontSize: '0.78rem' };
   // Page dikumpul ikut akaun (HQ, ejen AI, kemudian yang belum ditetapkan)
-  const groups = [
-    ...accounts.map(a => ({ key: a.id, label: accLabel(a), pages: pages.filter(p => p.marketer_id === a.id) })),
-    { key: 'none', label: 'Belum ditetapkan akaun', pages: pages.filter(p => !accounts.some(a => a.id === p.marketer_id)) },
-  ].filter(g => g.pages.length);
-  const filterPages = fAccount ? pages.filter(p => (fAccount === 'none' ? !p.marketer_id : p.marketer_id === fAccount)) : pages;
+  const groups = accounts.map(a => ({ key: a.id, label: accLabel(a), pages: pages.filter(p => p.marketer_id === a.id) })).filter(g => g.pages.length);
+  const mine = pages.filter(p => p.marketer_id);      // page HQ & ejen AI
+  const others = pages.filter(p => !p.marketer_id);   // page lain yang token nampak (cth page marketer)
+  const filterPages = fAccount ? mine.filter(p => p.marketer_id === fAccount) : mine;
+  const products = data?.knowledge || [];
+  const productLabel = key => products.find(k => k.key === key)?.label;
   const setup = data?.setup;
   const missingEnv = setup ? [!setup.app_secret && 'META_APP_SECRET', !setup.verify_token && 'META_WEBHOOK_VERIFY_TOKEN', !setup.ai && 'ANTHROPIC_API_KEY'].filter(Boolean) : [];
 
@@ -104,7 +105,7 @@ export default function FbCommentsPanel() {
             {pageAccount(c.page_id) && (
               <span style={{ fontWeight: 700, color: text, background: 'rgba(148,163,184,0.18)', borderRadius: 4, padding: '0.05rem 0.4rem', marginRight: '0.4rem' }}>{accLabel(pageAccount(c.page_id))}</span>
             )}
-            {pageName(c.page_id)} · {fmtDateTime(c.commented_at)}{c.parent_id ? ' · balasan kepada komen lain' : ''}
+            {pageName(c.page_id)}{productLabel(c.product) ? ` · 🏷️ ${productLabel(c.product)}` : c.status !== 'new' ? ' · 🏷️ produk tak pasti' : ''} · {fmtDateTime(c.commented_at)}{c.parent_id ? ' · balasan kepada komen lain' : ''}
           </span>
           <a href={c.permalink || `https://www.facebook.com/${c.comment_id}`} target="_blank" rel="noreferrer" style={{ color: '#3B82F6' }}>Buka di Facebook ↗</a>
         </div>
@@ -163,6 +164,46 @@ export default function FbCommentsPanel() {
     );
   };
 
+  const renderKnowledge = k => {
+    const e = know[k.key] || {};
+    const knowledge = e.knowledge ?? k.knowledge ?? '';
+    const link = e.link ?? k.link ?? '';
+    const dirty = knowledge !== (k.knowledge ?? '') || link !== (k.link ?? '');
+    const setK = patch => setKnow(s => ({ ...s, [k.key]: { ...s[k.key], ...patch } }));
+    const clear = () => setKnow(s => { const n = { ...s }; delete n[k.key]; return n; });
+    const inputStyle = { width: '100%', boxSizing: 'border-box', background: subBg, color: text, border, borderRadius: 8, padding: '0.5rem 0.7rem', fontSize: '0.82rem', fontFamily: 'inherit' };
+    return (
+      <div key={k.key} style={card}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'baseline' }}>
+          <div style={{ fontWeight: 700 }}>{k.label}</div>
+          <div style={{ fontSize: '0.72rem', color: muted }}>{k.custom ? `Diubah ${fmtDateTime(k.updated_at)}` : 'Guna pengetahuan lalai'}{!knowledge.trim() ? ' · ⚠️ kosong — AI tak akan sebut harga produk ini' : ''}</div>
+        </div>
+        <label style={{ display: 'block', fontSize: '0.78rem', color: muted, margin: '0.6rem 0 0.3rem' }} htmlFor={`link-${k.key}`}>
+          Link order (ditampal di bawah setiap jawapan untuk produk ini)
+        </label>
+        <input id={`link-${k.key}`} type="url" value={link} maxLength={300} placeholder="https://e-syifa.com/…"
+          onChange={ev => setK({ link: ev.target.value })} style={inputStyle} />
+        <label style={{ display: 'block', fontSize: '0.78rem', color: muted, margin: '0.6rem 0 0.3rem' }} htmlFor={`know-${k.key}`}>
+          Pengetahuan produk (harga, pakej, cara guna, pos, jaminan). AI hanya guna maklumat di sini.
+        </label>
+        <textarea id={`know-${k.key}`} value={knowledge} rows={12} maxLength={6000}
+          onChange={ev => setK({ knowledge: ev.target.value })} style={{ ...inputStyle, resize: 'vertical' }} />
+        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+          <button style={btn('#2563EB', !dirty || !!busy)} disabled={!dirty || !!busy}
+            onClick={async () => { if (await post(`know${k.key}`, { action: 'update_knowledge', product: k.key, knowledge, link }, 'Pengetahuan produk disimpan')) clear(); }}>
+            Simpan
+          </button>
+          {k.custom && (
+            <button style={ghost(!!busy)} disabled={!!busy}
+              onClick={async () => { if (window.confirm(`Buang perubahan dan guna semula pengetahuan lalai ${k.label}?`) && await post(`reset${k.key}`, { action: 'update_knowledge', product: k.key, reset: true }, 'Kembali ke pengetahuan lalai')) clear(); }}>
+              Kembali ke lalai
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const renderPage = p => {
     const guide = guides[p.page_id] ?? p.guide ?? '';
     const dirty = guide !== (p.guide ?? '');
@@ -184,30 +225,22 @@ export default function FbCommentsPanel() {
             <select value={p.marketer_id || ''} disabled={!!busy}
               onChange={e => post(`account${p.page_id}`, { action: 'update_page', page_id: p.page_id, marketer_id: e.target.value || null }, 'Akaun page dikemas kini')}
               style={selectStyle}>
-              <option value="">— belum ditetapkan —</option>
+              <option value="">— keluarkan dari senarai —</option>
               {accounts.map(a => <option key={a.id} value={a.id}>{accLabel(a)}</option>)}
-            </select>
-          </label>
-          <label style={{ color: muted }}>Produk utama page{' '}
-            <select value={p.product || ''} disabled={!!busy}
-              onChange={e => post(`product${p.page_id}`, { action: 'update_page', page_id: p.page_id, product: e.target.value }, 'Produk dikemas kini')}
-              style={selectStyle}>
-              <option value="">— tiada —</option>
-              {PRODUCT_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>
           </label>
         </div>
         <div style={{ marginTop: '0.6rem' }}>
           <div style={{ fontSize: '0.78rem', color: muted, marginBottom: '0.3rem' }}>
-            Panduan jawapan (harga, pautan order, pos, promosi, nada). AI hanya guna maklumat di sini — tanpa panduan, AI tak akan sebut harga atau pautan.
+            Nota tambahan page ini (pilihan) — cth nada, promosi khas page. Harga, cara guna & link order datang dari tab Pengetahuan produk.
           </div>
           <textarea value={guide} rows={5} maxLength={4000}
             onChange={e => setGuides(s => ({ ...s, [p.page_id]: e.target.value }))}
-            placeholder={'Contoh:\nSabun Garam: Beli 1 Free 1 RM__, free pos. Order di https://…\nCOD ada. Pos 2–4 hari bekerja.'}
+            placeholder="Contoh: Page ini fokus ibu-ibu; guna panggilan 'puan'."
             style={{ width: '100%', boxSizing: 'border-box', background: subBg, color: text, border, borderRadius: 8, padding: '0.55rem 0.7rem', fontSize: '0.82rem', fontFamily: 'inherit', resize: 'vertical' }}
           />
           <button style={{ ...btn('#2563EB', !dirty || !!busy), marginTop: '0.4rem' }} disabled={!dirty || !!busy}
-            onClick={() => post(`guide${p.page_id}`, { action: 'update_page', page_id: p.page_id, guide }, 'Panduan disimpan')}>Simpan panduan</button>
+            onClick={() => post(`guide${p.page_id}`, { action: 'update_page', page_id: p.page_id, guide }, 'Nota disimpan')}>Simpan nota</button>
         </div>
         <div style={{ marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: border, display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <button style={ghost(!p.enabled || !!busy)} disabled={!p.enabled || !!busy}
@@ -216,7 +249,7 @@ export default function FbCommentsPanel() {
             {busy === `backfill${p.page_id}` ? 'Menarik…' : '📥 Tarik komen lama (14 hari)'}
           </button>
           <span style={{ fontSize: '0.72rem', color: muted }}>
-            {p.enabled ? 'Komen post & ads yang belum dibalas masuk ke tab Menunggu. Isi panduan dulu supaya draf tepat.' : 'Hidupkan page dulu.'}
+            {p.enabled ? 'Komen post & ads yang belum dibalas masuk ke tab Menunggu.' : 'Hidupkan page dulu.'}
           </span>
         </div>
       </div>
@@ -240,7 +273,8 @@ export default function FbCommentsPanel() {
         <div>
           {tabBtn('pending', `Menunggu${data ? ` (${data.pending_count})` : ''}`)}
           {tabBtn('done', 'Selesai')}
-          {tabBtn('pages', `Tetapan page${data ? ` (${pages.filter(p => p.enabled).length}/${pages.length})` : ''}`)}
+          {tabBtn('pages', `Tetapan page${data ? ` (${mine.filter(p => p.enabled).length}/${mine.length})` : ''}`)}
+          {tabBtn('knowledge', 'Pengetahuan produk')}
         </div>
         <div style={{ display: 'flex', gap: '0.4rem' }}>
           {tab === 'pending' && (
@@ -260,13 +294,12 @@ export default function FbCommentsPanel() {
         </div>
       </div>
 
-      {data && tab !== 'pages' && pages.length > 0 && (
+      {data && (tab === 'pending' || tab === 'done') && mine.length > 0 && (
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.9rem', fontSize: '0.78rem', color: muted }}>
           Papar:
           <select aria-label="Tapis ikut akaun" value={fAccount} onChange={e => { setFAccount(e.target.value); setFPage(''); }} style={selectStyle}>
             <option value="">Semua akaun</option>
             {accounts.map(a => <option key={a.id} value={a.id}>{accLabel(a)}</option>)}
-            <option value="none">Belum ditetapkan akaun</option>
           </select>
           <select aria-label="Tapis ikut page" value={fPage} onChange={e => setFPage(e.target.value)} style={selectStyle}>
             <option value="">Semua page</option>
@@ -277,19 +310,59 @@ export default function FbCommentsPanel() {
 
       {!data ? <div style={{ color: muted, fontSize: '0.85rem' }}>Memuatkan…</div>
         : tab === 'pages' ? (
-          pages.length ? groups.map(g => (
-            <div key={g.key}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, margin: '1rem 0 0.5rem' }}>{g.label} <span style={{ color: muted, fontWeight: 500 }}>· {g.pages.length} page</span></div>
-              {g.pages.map(renderPage)}
+          !pages.length ? <div style={card}>Belum ada page. Tekan <strong>Sync page</strong> untuk tarik semua page yang token HQ dan ejen AI boleh akses.</div>
+            : (
+              <>
+                {!mine.length && <div style={card}>Belum ada page ditetapkan kepada HQ atau ejen AI. Tekan <strong>＋ Tambah page</strong> di bawah dan pilih akaun untuk page yang anda guna.</div>}
+                {groups.map(g => (
+                  <div key={g.key}>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 700, margin: '1rem 0 0.5rem' }}>{g.label} <span style={{ color: muted, fontWeight: 500 }}>· {g.pages.length} page</span></div>
+                    {g.pages.map(renderPage)}
+                  </div>
+                ))}
+                {others.length > 0 && (
+                  <div style={{ marginTop: '1rem' }}>
+                    <button style={ghost(false)} aria-expanded={showOther} onClick={() => setShowOther(v => !v)}>
+                      {showOther ? '− Sorok page lain' : `＋ Tambah page (${others.length} page lain)`}
+                    </button>
+                    {showOther && (
+                      <div style={{ ...card, marginTop: '0.6rem' }}>
+                        <div style={{ fontSize: '0.78rem', color: muted, marginBottom: '0.5rem' }}>
+                          Page lain yang token boleh akses (cth page marketer). Pilih akaun untuk masukkan page ke senarai di atas.
+                        </div>
+                        {others.map(p => (
+                          <div key={p.page_id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', padding: '0.4rem 0', borderTop: border, fontSize: '0.82rem' }}>
+                            <span style={{ overflowWrap: 'anywhere' }}>{p.name || p.page_id}</span>
+                            <select aria-label={`Akaun untuk ${p.name || p.page_id}`} value="" disabled={!!busy} style={selectStyle}
+                              onChange={e => e.target.value && post(`account${p.page_id}`, { action: 'update_page', page_id: p.page_id, marketer_id: e.target.value }, 'Page ditambah')}>
+                              <option value="">— pilih akaun —</option>
+                              {accounts.map(a => <option key={a.id} value={a.id}>{accLabel(a)}</option>)}
+                            </select>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )
+        ) : tab === 'knowledge' ? (
+          <>
+            <div style={{ ...card, fontSize: '0.8rem' }}>
+              AI kenal produk setiap komen daripada link iklan post itu, dan jawab guna pengetahuan produk tersebut sahaja.
+              Di bawah setiap jawapan, sistem tampal penutup ini bersama link order produk:
+              <div style={{ background: subBg, border, borderRadius: 8, padding: '0.5rem 0.7rem', marginTop: '0.5rem', whiteSpace: 'pre-wrap', color: muted }}>
+                {`[jawapan AI]\n\n${data.footer || ''}\n[link order produk]`}
+              </div>
             </div>
-          ))
-            : <div style={card}>Belum ada page. Tekan <strong>Sync page</strong> untuk tarik semua page yang token HQ dan ejen AI boleh akses.</div>
+            {products.map(renderKnowledge)}
+          </>
         ) : data.comments.length ? data.comments.map(renderComment)
           : (
             <div style={card}>
               {tab === 'done' ? 'Belum ada komen yang diselesaikan.'
                 : (fAccount || fPage) ? 'Tiada komen menunggu untuk tapisan ini.'
-                : pages.some(p => p.enabled) ? 'Tiada komen menunggu. 🎉'
+                : mine.some(p => p.enabled) ? 'Tiada komen menunggu. 🎉'
                   : 'Tiada page dihidupkan lagi — buka tab Tetapan page, Sync page, kemudian hidupkan page yang anda mahu.'}
             </div>
           )}
