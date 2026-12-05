@@ -70,7 +70,8 @@ export async function buildReconciliation(db, { scope = 'all', from = null, to =
     const finishedAt = group === 'delivered' ? (r.delivered_at || r.last_event_at)
       : r.status === 'Returned to Sender' ? (r.returned_at || r.last_event_at) : null;
     const issues = [];
-    const unpaidLate = pay === 'cod_floating' && daysSince(finishedAt) > FLOATING_DAYS;
+    // sama dengan amaran alerts.js: Delivered lebih FLOATING_DAYS × 24 jam lalu
+    const unpaidLate = pay === 'cod_floating' && !!finishedAt && Date.now() - new Date(finishedAt).getTime() > FLOATING_DAYS * DAY;
     if (unpaidLate) issues.push(`NinjaVan belum bayar COD ${daysSince(finishedAt)} hari`);
     if (!charged && finishedAt && daysSince(finishedAt) > CHARGE_LATE_DAYS) issues.push('Caj belum muncul dalam SOA');
     if (charged && Number(r.nv_charge_total) > CHARGE_HIGH) issues.push(`Caj tinggi RM${round2(r.nv_charge_total)}`);

@@ -19,7 +19,8 @@ export async function attachActualPostage(db, subs, { key = 'submission_id' } = 
   if (!ids.length) return subs;
   const byOrder = {};
   const chunks = [];
-  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+  // 150 UUID setiap .in() — 200 hampir had panjang URL (~8KB) → HTTP 400 (sama seperti fetchByIds)
+  for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
   for (let i = 0; i < chunks.length; i += 6) {
     const res = await Promise.all(chunks.slice(i, i + 6).map(c => db.from('ninjavan_shipments')
       .select(`${key}, status, event, cod_amount, nv_charge_total, created_at`)

@@ -235,13 +235,17 @@ export async function recomputeShipmentCharges(db, trackings) {
   const uniq = [...new Set(trackings.filter(Boolean))];
   const byTn = {};
   for (let i = 0; i < uniq.length; i += 200) {
-    const { data, error } = await db.from('ninjavan_remittance_lines')
-      .select('tracking_number, soa_type, batch_id, batch_date, amount, fee, delivery_fee, sst, net, ninjavan_remittances!inner(undone_at)')
-      .in('tracking_number', uniq.slice(i, i + 200))
-      .not('delivery_fee', 'is', null)
-      .is('ninjavan_remittances.undone_at', null);
-    if (error) throw new Error(error.message);
-    for (const l of data || []) (byTn[l.tracking_number] ||= []).push(l);
+    for (let off = 0; ; off += 1000) {   // paginasi: satu parcel boleh ada banyak baris (fail SOA dihantar semula)
+      const { data, error } = await db.from('ninjavan_remittance_lines')
+        .select('id, tracking_number, soa_type, batch_id, batch_date, amount, fee, delivery_fee, sst, net, ninjavan_remittances!inner(undone_at)')
+        .in('tracking_number', uniq.slice(i, i + 200))
+        .not('delivery_fee', 'is', null)
+        .is('ninjavan_remittances.undone_at', null)
+        .order('id').range(off, off + 999);
+      if (error) throw new Error(error.message);
+      for (const l of data || []) (byTn[l.tracking_number] ||= []).push(l);
+      if (!data || data.length < 1000) break;
+    }
   }
   const now = new Date().toISOString();
   let updated = 0;
@@ -315,7 +319,7 @@ async function syncFighterPostage(db, sh) {
 export async function recomputeAllCharges(db, { fighterOnly = false } = {}) {
   const tns = [];
   for (let off = 0; ; off += 1000) {
-    let q = db.from('ninjavan_shipments').select('tracking_number').eq('env', NV_ENV).not('tracking_number', 'is', null).range(off, off + 999);
+    let q = db.from('ninjavan_shipments').select('tracking_number').eq('env', NV_ENV).not('tracking_number', 'is', null).order('id').range(off, off + 999);
     if (fighterOnly) q = q.not('fighter_order_id', 'is', null);
     const { data, error } = await q;
     if (error) throw new Error(error.message);
@@ -496,8 +500,15 @@ export async function undoRemittance(db, remittanceId, userId) {
   // Lepaskan hash → fail yang sama boleh diproses semula selepas undo
   await db.from('ninjavan_remittances').update({ undone_at: now, undone_by: userId, file_hash: `undone:${remittanceId}` }).eq('id', remittanceId);
   // Caj dari batch ini tak lagi dikira → kira semula ringkasan caj parcel berkaitan
-  const { data: tns } = await db.from('ninjavan_remittance_lines').select('tracking_number').eq('remittance_id', remittanceId).not('delivery_fee', 'is', null);
-  if (tns?.length) await recomputeShipmentCharges(db, tns.map(t => t.tracking_number));
+  const tns = [];
+  for (let off = 0; ; off += 1000) {   // fail SOA boleh > 1000 baris (semua baris FPX / Return disimpan)
+    const { data, error } = await db.from('ninjavan_remittance_lines').select('tracking_number')
+      .eq('remittance_id', remittanceId).not('delivery_fee', 'is', null).order('id').range(off, off + 999);
+    if (error) throw new Error(error.message);
+    tns.push(...(data || []).map(t => t.tracking_number));
+    if (!data || data.length < 1000) break;
+  }
+  if (tns.length) await recomputeShipmentCharges(db, tns);
   return { reverted: updated.length, ledgerErrors };
 }
 
