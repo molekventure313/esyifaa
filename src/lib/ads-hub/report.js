@@ -120,7 +120,7 @@ export async function buildReport(admin, marketerId, { period, from, to, adId, p
     isFighter ? fighterCosts(admin, marketerId) : fetchProductCosts(admin),
   ]);
   if (connErr) throw new Error(connErr.message);
-  if (!isFighter) await attachActualPostage(admin, subs);   // caj pos sebenar NinjaVan → COGS
+  await attachActualPostage(admin, subs, { key: isFighter ? 'fighter_order_id' : 'submission_id' });   // caj pos sebenar NinjaVan → COGS
 
   let ads = allAds;
   if (product) {

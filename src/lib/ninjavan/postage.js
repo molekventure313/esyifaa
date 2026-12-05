@@ -11,9 +11,10 @@ const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
  *   nv_postage = jumlah caj sebenar semua parcel order itu (termasuk caj return / parcel lama yang diganti)
  *                + anggaran bagi parcel aktif terkini yang belum muncul dalam SOA.
  * Order tanpa caj langsung → nv_postage tidak diset (calcPostage guna anggaran seperti dulu).
+ * key: 'submission_id' (order HQ/marketer, lalai) | 'fighter_order_id' (order fighter yang guna akaun NinjaVan HQ).
  * Mengubah objek dalam `subs` (mutasi) dan memulangkan `subs`.
  */
-export async function attachActualPostage(db, subs) {
+export async function attachActualPostage(db, subs, { key = 'submission_id' } = {}) {
   const ids = [...new Set((subs || []).map(s => s?.id).filter(Boolean))];
   if (!ids.length) return subs;
   const byOrder = {};
@@ -21,14 +22,14 @@ export async function attachActualPostage(db, subs) {
   for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
   for (let i = 0; i < chunks.length; i += 6) {
     const res = await Promise.all(chunks.slice(i, i + 6).map(c => db.from('ninjavan_shipments')
-      .select('submission_id, status, event, cod_amount, nv_charge_total, created_at')
-      .eq('env', NV_ENV).in('submission_id', c)));
+      .select(`${key}, status, event, cod_amount, nv_charge_total, created_at`)
+      .eq('env', NV_ENV).in(key, c)));
     for (const { data, error } of res) {
       if (error) {
         if (/nv_charge_total/.test(error.message)) return subs;   // migration 048 belum dijalankan → kekal anggaran
         throw new Error(error.message);
       }
-      for (const r of data || []) (byOrder[r.submission_id] ||= []).push(r);
+      for (const r of data || []) (byOrder[r[key]] ||= []).push(r);
     }
   }
   for (const s of subs) {

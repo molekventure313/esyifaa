@@ -181,11 +181,12 @@ export default function PengurusanOrderPage() {
       const j = await (await fetch('/api/admin/ninjavan/alerts')).json();
       if (!j.success) return;
       setNvAlerts(j);
-      const sig = `${j.unpushed.length}:${j.stale_pickup.length}`;
+      const uc = j.unpaid_cod?.length || 0;
+      const sig = `${j.unpushed.length}:${j.stale_pickup.length}:${uc}`;
       let seen = null;
       try { seen = sessionStorage.getItem('nvAlertSeen'); } catch { /* abaikan */ }
-      const [su, sp] = (seen || '0:0').split(':').map(Number);
-      if ((j.unpushed.length || j.stale_pickup.length) && (!seen || j.unpushed.length > su || j.stale_pickup.length > sp)) {
+      const [su, sp, sc] = (seen || '0:0:0').split(':').map(n => Number(n) || 0);
+      if ((j.unpushed.length || j.stale_pickup.length || uc) && (!seen || j.unpushed.length > su || j.stale_pickup.length > sp || uc > sc)) {
         setAlertOpen(true);
         try { sessionStorage.setItem('nvAlertSeen', sig); } catch { /* abaikan */ }
       }
@@ -596,7 +597,7 @@ export default function PengurusanOrderPage() {
         </div>
       )}
       {/* ─── Amaran NinjaVan (banner kekal) ─── */}
-      {nvAlerts && (nvAlerts.unpushed.length > 0 || nvAlerts.stale_pickup.length > 0) && (
+      {nvAlerts && (nvAlerts.unpushed.length > 0 || nvAlerts.stale_pickup.length > 0 || nvAlerts.unpaid_cod?.length > 0) && (
         <div onClick={() => setAlertOpen(true)} role="button" style={{
           display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', cursor: 'pointer',
           padding: '0.85rem 1.1rem', borderRadius: '8px', marginBottom: '1rem',
@@ -613,6 +614,12 @@ export default function PengurusanOrderPage() {
           {nvAlerts.stale_pickup.length > 0 && (
             <span style={{ fontSize: '0.85rem', color: textPrimary }}>
               <b>{nvAlerts.stale_pickup.length}</b> parcel menunggu pickup &gt; {nvAlerts.stale_pickup_days} hari
+            </span>
+          )}
+          {nvAlerts.unpaid_cod?.length > 0 && (nvAlerts.unpushed.length > 0 || nvAlerts.stale_pickup.length > 0) && <span style={{ color: textMuted }}>·</span>}
+          {nvAlerts.unpaid_cod?.length > 0 && (
+            <span style={{ fontSize: '0.85rem', color: textPrimary }}>
+              <b>{nvAlerts.unpaid_cod.length}</b> COD dah delivered tapi NinjaVan belum bayar &gt; {nvAlerts.unpaid_cod_days} hari (RM {nvAlerts.unpaid_cod_amount.toFixed(2)})
             </span>
           )}
           <span style={{ marginLeft: 'auto', fontSize: '0.8rem', fontWeight: 700, color: isLightMode ? '#B91C1C' : '#FCA5A5' }}>Lihat senarai →</span>
@@ -645,6 +652,12 @@ export default function PengurusanOrderPage() {
                 title: `⏳ ${nvAlerts.stale_pickup.length} parcel menunggu pickup (> ${nvAlerts.stale_pickup_days} hari)`,
                 hint: 'Dah push tapi rider belum ambil. Semak parcel ada di HQ / hubungi NinjaVan, atau batal & hantar semula.',
                 line: a => `${a.tracking} · push ${fmtDateTime(a.pushed_at)} · ${a.days} hari · ${a.status}`,
+              },
+              {
+                key: 'unpaid', rows: nvAlerts.unpaid_cod || [], color: '#DC2626',
+                title: `💸 ${(nvAlerts.unpaid_cod || []).length} COD dah delivered tapi NinjaVan belum bayar (> ${nvAlerts.unpaid_cod_days} hari) · RM ${(nvAlerts.unpaid_cod_amount || 0).toFixed(2)}`,
+                hint: 'Parcel Delivered tapi tiada dalam mana-mana SOA COD NinjaVan. Tuntut dengan NinjaVan (beri nombor tracking). Lihat juga Pos & COD → 🧾 Rekonsiliasi.',
+                line: a => `${a.tracking} · COD RM ${a.cod_amount.toFixed(2)} · delivered ${fmtDateTime(a.delivered_at)} · ${a.days} hari`,
               },
             ].filter(s => s.rows.length).map(s => (
               <div key={s.key} style={{ marginBottom: '1rem' }}>

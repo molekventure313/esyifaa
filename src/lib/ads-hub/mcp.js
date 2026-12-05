@@ -562,7 +562,7 @@ async function ordersSummary(admin, profile, { period, from, to }, product) {
       .order('created_at')),
     isFighter ? fighterCosts(admin, profile.id) : fetchProductCosts(admin),
   ]);
-  if (!isFighter) await attachActualPostage(admin, subs);   // caj pos sebenar NinjaVan → COGS
+  await attachActualPostage(admin, subs, { key: isFighter ? 'fighter_order_id' : 'submission_id' });   // caj pos sebenar NinjaVan → COGS
 
   const groups = { by_day: {}, by_product: {}, by_payment: {}, by_source: {}, by_utm: {} };
   const total = { orders: 0, revenue: 0, cogs: 0 };

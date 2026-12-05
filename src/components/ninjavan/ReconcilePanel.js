@@ -27,14 +27,14 @@ function toCsv(rows) {
   return '﻿' + [head.join(','), ...lines].join('\n');
 }
 
-export default function ReconcilePanel() {
+export default function ReconcilePanel({ initialPay = 'all' }) {
   const { showToast } = useToast();
   const [scope, setScope] = useState('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [pay, setPay] = useState('all');           // all | issues | <pay key>
+  const [pay, setPay] = useState(initialPay);      // all | issues | unpaid_late | <pay key>
   const [charge, setCharge] = useState('all');     // all | charged | uncharged
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(PAGE);
@@ -71,7 +71,7 @@ export default function ReconcilePanel() {
     if (!data) return [];
     const s = q.trim().toLowerCase();
     return data.parcels.filter(p =>
-      (pay === 'all' || (pay === 'issues' ? p.issues.length > 0 : p.pay === pay)) &&
+      (pay === 'all' || (pay === 'issues' ? p.issues.length > 0 : pay === 'unpaid_late' ? p.unpaid_late : p.pay === pay)) &&
       (charge === 'all' || (charge === 'charged' ? p.charged : !p.charged)) &&
       (!s || [p.tracking_number, p.name, p.phone, p.fighter].some(v => String(v || '').toLowerCase().includes(s))));
   }, [data, pay, charge, q]);
@@ -128,7 +128,7 @@ export default function ReconcilePanel() {
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.6rem', marginBottom: '0.9rem' }}>
             {card('COD diterima dari NinjaVan', rm(data.cod.received), `${data.pays.cod_received.count} parcel · bersih ${rm(data.cod.received_net)}`, '#10B981')}
-            {card('COD belum diterima', rm(data.cod.floating), `${data.pays.cod_floating.count} parcel Delivered`, '#F59E0B')}
+            {card('COD belum diterima', rm(data.cod.floating), `${data.pays.cod_floating.count} parcel Delivered · ${data.unpaid_late.count} lebih ${data.thresholds.floating_days} hari (${rm(data.unpaid_late.amount)})`, data.unpaid_late.count ? '#DC2626' : '#F59E0B')}
             {card('Caj sebenar NinjaVan', rm(c.total), `${c.charged_count} parcel · pos ${rm(c.delivery_fee)} · COD fee ${rm(c.cod_fee)} · SST ${rm(c.sst)}`, '#EF4444')}
             {card('Beza vs anggaran lama', `${diff > 0 ? '+' : ''}${rm(diff)}`, `anggaran ${rm(c.estimate_same)} (COD RM${data.thresholds.est_cod} / FPX RM${data.thresholds.est_fpx})`, diff > 0 ? '#EF4444' : '#10B981')}
             {card('Purata caj sebenar', `COD ${rm(c.avg_cod)}`, `FPX ${rm(c.avg_fpx)} · Return ${rm(c.avg_returned)}`)}
@@ -138,6 +138,7 @@ export default function ReconcilePanel() {
           <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginBottom: '0.6rem' }}>
             {chip(pay === 'all', () => setPay('all'), `Semua (${data.total})`)}
             {PAYS.map(p => chip(pay === p.key, () => setPay(p.key), `${p.icon} ${p.label} (${data.pays[p.key].count})`, p.color, p.key))}
+            {chip(pay === 'unpaid_late', () => setPay('unpaid_late'), `💸 Belum dibayar > ${data.thresholds.floating_days} hari (${data.unpaid_late.count})`, '#DC2626', 'unpaid_late')}
             {chip(pay === 'issues', () => setPay('issues'), `⚠️ Ada isu (${data.issues_count})`, '#EF4444')}
           </div>
           <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.75rem' }}>
@@ -199,7 +200,7 @@ export default function ReconcilePanel() {
             </div>
           )}
           <div style={{ fontSize: '0.68rem', color: muted, marginTop: '0.6rem' }}>
-            Isu: COD belum diterima &gt; {data.thresholds.floating_days} hari · selesai &gt; {data.thresholds.charge_late_days} hari tapi caj tiada dalam SOA · caj &gt; RM{data.thresholds.charge_high} · parcel batal tapi dicaj · COD diterima tapi status bukan Delivered.
+            Isu: NinjaVan belum bayar COD &gt; {data.thresholds.floating_days} hari selepas Delivered · selesai &gt; {data.thresholds.charge_late_days} hari tapi caj tiada dalam SOA · caj &gt; RM{data.thresholds.charge_high} · parcel batal tapi dicaj · COD diterima tapi status bukan Delivered.
             Bersih NV = Full Net SOA (negatif = NinjaVan tolak caj dari remit).
           </div>
         </>

@@ -12,7 +12,7 @@ const daysSince = d => (d ? Math.floor((Date.now() - new Date(d).getTime()) / DA
 export const EST_COD = 6;
 export const EST_FPX = 4;
 // Ambang isu
-export const FLOATING_DAYS = 7;       // COD Delivered belum diterima > 7 hari
+export const FLOATING_DAYS = 14;      // COD Delivered belum dibayar NinjaVan > 14 hari (sama dengan amaran UNPAID_COD_DAYS)
 export const CHARGE_LATE_DAYS = 4;    // Delivered / Return > 4 hari tapi caj belum muncul dalam SOA
 export const CHARGE_HIGH = 10;        // caj sebenar > RM10 (luar biasa)
 
@@ -70,7 +70,8 @@ export async function buildReconciliation(db, { scope = 'all', from = null, to =
     const finishedAt = group === 'delivered' ? (r.delivered_at || r.last_event_at)
       : r.status === 'Returned to Sender' ? (r.returned_at || r.last_event_at) : null;
     const issues = [];
-    if (pay === 'cod_floating' && daysSince(finishedAt) > FLOATING_DAYS) issues.push(`COD belum diterima ${daysSince(finishedAt)} hari`);
+    const unpaidLate = pay === 'cod_floating' && daysSince(finishedAt) > FLOATING_DAYS;
+    if (unpaidLate) issues.push(`NinjaVan belum bayar COD ${daysSince(finishedAt)} hari`);
     if (!charged && finishedAt && daysSince(finishedAt) > CHARGE_LATE_DAYS) issues.push('Caj belum muncul dalam SOA');
     if (charged && Number(r.nv_charge_total) > CHARGE_HIGH) issues.push(`Caj tinggi RM${round2(r.nv_charge_total)}`);
     if (charged && pay === 'cancelled') issues.push('Parcel batal tapi dicaj');
@@ -84,6 +85,7 @@ export async function buildReconciliation(db, { scope = 'all', from = null, to =
       charged, cod_fee: r.nv_cod_fee, delivery_fee: r.nv_delivery_fee, sst: r.nv_sst, charge_total: r.nv_charge_total,
       net: r.nv_net, soa_type: r.nv_soa_type, charged_at: r.nv_charged_at,
       estimate: group === 'cancelled' || group === 'failed' ? 0 : (cod > 0 ? EST_COD : EST_FPX),
+      unpaid_late: unpaidLate,
       issues,
     };
   });
@@ -120,6 +122,10 @@ export async function buildReconciliation(db, { scope = 'all', from = null, to =
       floating: pays.cod_floating.cod,
     },
     issues_count: parcels.filter(p => p.issues.length).length,
+    unpaid_late: {
+      count: parcels.filter(p => p.unpaid_late).length,
+      amount: sum(parcels.filter(p => p.unpaid_late), p => p.cod_amount),
+    },
     thresholds: { floating_days: FLOATING_DAYS, charge_late_days: CHARGE_LATE_DAYS, charge_high: CHARGE_HIGH, est_cod: EST_COD, est_fpx: EST_FPX },
     parcels,
   };

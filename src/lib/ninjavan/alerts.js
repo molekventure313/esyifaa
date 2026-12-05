@@ -7,6 +7,7 @@ import { latestShipmentsBy, statusGroupOf } from './shipments';
 
 export const UNPUSHED_DAYS = 3;
 export const STALE_PICKUP_DAYS = 7;
+export const UNPAID_COD_DAYS = 14;   // COD Delivered tapi NinjaVan belum bayar (tiada dalam SOA) > 14 hari
 const PENDING_STATUSES = ['Created', 'Pending Pickup', 'Driver dispatched for Pickup', 'Pickup Exception'];
 const DAY = 864e5;
 const daysSince = d => Math.floor((Date.now() - new Date(d).getTime()) / DAY);
@@ -85,7 +86,30 @@ async function stalePickups(db) {
     });
 }
 
+/** Parcel COD Delivered > UNPAID_COD_DAYS hari tapi COD belum diterima dari NinjaVan (cod_remitted_at kosong) */
+async function unpaidCod(db) {
+  const before = new Date(Date.now() - UNPAID_COD_DAYS * DAY).toISOString();
+  const rows = await fetchAll(() => db.from('ninjavan_shipments')
+    .select('id, submission_id, fighter_order_id, tracking_number, cod_amount, delivered_at, last_event_at, is_test, submission:submissions(full_name, phone), fighter_order:fighter_orders(full_name, phone)')
+    .eq('env', NV_ENV).eq('status', 'Delivered').gt('cod_amount', 0).is('cod_remitted_at', null)
+    .or(`delivered_at.lt.${before},and(delivered_at.is.null,last_event_at.lt.${before})`)
+    .order('delivered_at', { ascending: true }));
+  return rows.filter(s => !s.is_test).map(s => {
+    const p = s.fighter_order_id ? s.fighter_order : s.submission;
+    const at = s.delivered_at || s.last_event_at;
+    return {
+      id: s.submission_id || s.fighter_order_id, shipment_id: s.id, fighter: !!s.fighter_order_id,
+      name: p?.full_name || '—', phone: p?.phone || '', tracking: s.tracking_number,
+      cod_amount: Number(s.cod_amount), delivered_at: at, days: daysSince(at),
+    };
+  });
+}
+
 export async function buildNvAlerts(db) {
-  const [unpushed, stalePickup] = await Promise.all([unpushedOrders(db), stalePickups(db)]);
-  return { unpushed_days: UNPUSHED_DAYS, stale_pickup_days: STALE_PICKUP_DAYS, unpushed, stale_pickup: stalePickup };
+  const [unpushed, stalePickup, unpaid] = await Promise.all([unpushedOrders(db), stalePickups(db), unpaidCod(db)]);
+  return {
+    unpushed_days: UNPUSHED_DAYS, stale_pickup_days: STALE_PICKUP_DAYS, unpaid_cod_days: UNPAID_COD_DAYS,
+    unpushed, stale_pickup: stalePickup, unpaid_cod: unpaid,
+    unpaid_cod_amount: Math.round(unpaid.reduce((n, r) => n + r.cod_amount, 0) * 100) / 100,
+  };
 }
