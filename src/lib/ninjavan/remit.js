@@ -121,20 +121,23 @@ export function parseRemittanceFile(buffer) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: true });
     let parsed;
     try { parsed = parseSoa(rows); } catch (e) { firstErr ||= e.message; continue; }
-    const lines = parsed.rows
-      .filter(r => r.cod_sen !== 0)                             // tiada kutipan COD (parcel bukan COD / Returned) → tiada apa nak ditanda
-      .map(r => ({
-        row_no: r.row_no,
-        tracking_number: r.tracking,
-        name: r.name,
-        kind: r.type,
-        type: r.type_raw,
-        amount: r.cod_sen / 100,
-        fee: r.cod_fee_sen / 100,
-        net: r.net_sen / 100,
-        delivered_on: r.completed_on,
-        batch_date: dateToIso(r.batch_date || r.completed_on),  // tarikh diterima; null → masa import
-      }));
+    // SEMUA baris disimpan (termasuk COD 0 = parcel FPX / Return) — caj pos sebenar ada pada setiap baris
+    const lines = parsed.rows.map(r => ({
+      row_no: r.row_no,
+      tracking_number: r.tracking,
+      name: r.name,
+      kind: r.type,
+      type: r.type_raw,
+      amount: r.cod_sen / 100,
+      fee: r.cod_fee_sen / 100,
+      delivery_fee: r.delivery_fee_sen / 100,
+      sst: r.sst_sen / 100,
+      net: r.net_sen / 100,
+      soa_batch_id: r.batch_id,
+      batch_day: r.batch_date || r.completed_on || null,       // 'YYYY-MM-DD' — tarikh caj
+      delivered_on: r.completed_on,
+      batch_date: dateToIso(r.batch_date || r.completed_on),  // tarikh diterima; null → masa import
+    }));
     return { lines, columns: { sheet: sn, headers: parsed.headers, warnings: parsed.warnings } };
   }
   const legacy = parseLegacy(wb);
@@ -191,6 +194,8 @@ async function shipmentsByTracking(db, trackings) {
 
 function classify(line, sh) {
   if (!sh) return { result: 'unknown', note: 'Tracking tiada dalam sistem' };
+  // Tiada kutipan COD (parcel FPX / Return) → rekod caj sahaja
+  if (line.amount !== null && line.amount !== undefined && Number(line.amount) === 0) return { result: 'charge', shipment_id: sh.id };
   if (sh.cod_remitted_at) return { result: 'already', shipment_id: sh.id };
   if (line.kind ? line.kind !== 'completed' : (line.type && !/^(completed|delivered)$/i.test(line.type))) {
     return { result: 'mismatch', shipment_id: sh.id, note: `Jenis SOA: ${line.type || 'tiada kolum Type'}` };
@@ -203,14 +208,124 @@ function classify(line, sh) {
   return { result: 'matched', shipment_id: sh.id };
 }
 
+// ─── Caj sebenar NinjaVan setiap parcel ─────────────────────────────────────
+const SOA_BUCKET = 'ninjavan-soa';
+
+/** Kolum caj untuk ninjavan_remittance_lines (nilai seperti dalam fail: caj negatif) */
+const chargeCols = l => ({
+  soa_type: l.type ?? null,
+  batch_id: l.soa_batch_id ?? null,
+  batch_date: l.batch_day ?? null,
+  fee: l.fee ?? null,
+  delivery_fee: l.delivery_fee ?? null,
+  sst: l.sst ?? null,
+  net: l.net ?? null,
+});
+
+async function inChunks(items, size, fn) {
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(fn));
+}
+
 /**
- * Proses satu fail laporan COD. Fail yang sama (hash) tidak diproses dua kali → { duplicate: true }.
+ * Kira semula ringkasan caj (ninjavan_shipments.nv_*) bagi tracking yang diberi, dari semua baris SOA
+ * batch yang belum dibatalkan. Baris sama dalam dua fail (tracking + jenis + Batch ID + amaun) dikira sekali.
+ */
+export async function recomputeShipmentCharges(db, trackings) {
+  const uniq = [...new Set(trackings.filter(Boolean))];
+  const byTn = {};
+  for (let i = 0; i < uniq.length; i += 200) {
+    const { data, error } = await db.from('ninjavan_remittance_lines')
+      .select('tracking_number, soa_type, batch_id, batch_date, amount, fee, delivery_fee, sst, net, ninjavan_remittances!inner(undone_at)')
+      .in('tracking_number', uniq.slice(i, i + 200))
+      .not('delivery_fee', 'is', null)
+      .is('ninjavan_remittances.undone_at', null);
+    if (error) throw new Error(error.message);
+    for (const l of data || []) (byTn[l.tracking_number] ||= []).push(l);
+  }
+  const now = new Date().toISOString();
+  let updated = 0;
+  await inChunks(uniq, 20, async tn => {
+    const seen = new Set();
+    const lines = (byTn[tn] || []).filter(l => {
+      const k = [l.soa_type, l.batch_id, l.amount, l.net].join('|');
+      return seen.has(k) ? false : seen.add(k);
+    }).sort((a, b) => String(a.batch_date || '').localeCompare(String(b.batch_date || '')));
+    const sum = k => round2(lines.reduce((n, l) => n + (Number(l[k]) || 0), 0));
+    const last = lines[lines.length - 1];
+    const patch = lines.length ? {
+      nv_cod_fee: -sum('fee'), nv_delivery_fee: -sum('delivery_fee'), nv_sst: -sum('sst'),
+      nv_charge_total: -round2(sum('fee') + sum('delivery_fee') + sum('sst')), nv_net: sum('net'),
+      nv_soa_type: last.soa_type || null, nv_charged_at: last.batch_date || null,
+    } : { nv_cod_fee: null, nv_delivery_fee: null, nv_sst: null, nv_charge_total: null, nv_net: null, nv_soa_type: null, nv_charged_at: null };
+    const { data, error } = await db.from('ninjavan_shipments').update({ ...patch, updated_at: now })
+      .eq('env', NV_ENV).eq('tracking_number', tn).select('id');
+    if (error) throw new Error(error.message);
+    updated += data?.length || 0;
+  });
+  return updated;
+}
+
+/** Simpan fail asal (persendirian) — gagal simpan tidak menggagalkan import */
+async function storeFile(db, batchId, buffer, fileName) {
+  const safe = String(fileName || 'soa.xlsx').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120);
+  const path = `${new Date().toISOString().slice(0, 7)}/${batchId}-${safe}`;
+  const { error } = await db.storage.from(SOA_BUCKET).upload(path, buffer, { contentType: 'application/octet-stream', upsert: true });
+  if (error) { console.error('[ninjavan-soa] simpan fail gagal:', error.message); return null; }
+  return path;
+}
+
+const chargeTotal = lines => -round2(lines.reduce((n, l) => n + (Number(l.fee) || 0) + (Number(l.delivery_fee) || 0) + (Number(l.sst) || 0), 0));
+
+/**
+ * Fail yang sama dihantar semula untuk batch lama (sebelum caj direkod): isi kolum caj baris sedia ada,
+ * tambah baris COD 0 (FPX / Return) yang dulu dibuang, simpan fail asal. Status COD diterima TIDAK disentuh.
+ */
+async function backfillCharges(db, batch, buffer, meta) {
+  const { lines } = parseRemittanceFile(buffer);
+  if (!lines.length || lines.every(l => l.delivery_fee === undefined)) return { duplicate: true, remittance_id: batch.id };
+  const { data: existing, error } = await db.from('ninjavan_remittance_lines').select('id, tracking_number').eq('remittance_id', batch.id);
+  if (error) throw new Error(error.message);
+  const idByTn = Object.fromEntries((existing || []).map(l => [l.tracking_number, l.id]));
+
+  const seen = new Set();
+  const uniqLines = lines.filter(l => (seen.has(l.tracking_number) ? false : seen.add(l.tracking_number)));
+  const fresh = uniqLines.filter(l => !idByTn[l.tracking_number]);
+  await inChunks(uniqLines.filter(l => idByTn[l.tracking_number]), 25, async l => {
+    const { error: e } = await db.from('ninjavan_remittance_lines').update(chargeCols(l)).eq('id', idByTn[l.tracking_number]);
+    if (e) throw new Error(e.message);
+  });
+  if (fresh.length) {
+    const shByTn = await shipmentsByTracking(db, fresh.map(l => l.tracking_number));
+    // Baris baru dalam batch lama: hanya rekod caj — kutipan COD (jika ada) diproses oleh fail/batch lain
+    const rows = fresh.map(l => {
+      const c = classify(l, shByTn[l.tracking_number]);
+      return { ...l, ...c, result: ['charge', 'unknown', 'already'].includes(c.result) ? c.result : 'dismissed', note: c.note || (['charge', 'unknown', 'already'].includes(c.result) ? null : 'Ditambah semasa rekod caj — semak COD manual') };
+    });
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error: e } = await db.from('ninjavan_remittance_lines').insert(rows.slice(i, i + 500).map(r => ({
+        remittance_id: batch.id, row_no: r.row_no, tracking_number: r.tracking_number, name: r.name, amount: r.amount,
+        delivered_on: r.delivered_on, shipment_id: r.shipment_id || null, result: r.result, note: r.note || null, ...chargeCols(r),
+      })));
+      if (e) throw new Error(e.message);
+    }
+  }
+  const charged = await recomputeShipmentCharges(db, uniqLines.map(l => l.tracking_number));
+  const storage_path = batch.storage_path || await storeFile(db, batch.id, buffer, meta.fileName || batch.file_name);
+  await db.from('ninjavan_remittances').update({
+    charges_at: new Date().toISOString(), charge_total: chargeTotal(uniqLines), storage_path, rows_total: uniqLines.length,
+  }).eq('id', batch.id);
+  return { duplicate: true, remittance_id: batch.id, charges_backfilled: true, rows_added: fresh.length, shipments_charged: charged, charge_total: chargeTotal(uniqLines) };
+}
+
+/**
+ * Proses satu fail laporan COD. Fail yang sama (hash) tidak diproses dua kali → { duplicate: true }
+ * (kecuali batch lama yang belum ada rekod caj → caj diisi, status COD tak disentuh).
  * meta: { source: 'email'|'upload', fileName, messageId, subject, from, emailDate, userId }
  */
 export async function ingestRemittance(db, buffer, meta) {
   const hash = crypto.createHash('sha256').update(buffer).digest('hex');
-  const { data: dup } = await db.from('ninjavan_remittances').select('id, created_at').eq('file_hash', hash).maybeSingle();
-  if (dup) return { duplicate: true, remittance_id: dup.id };
+  const { data: dup } = await db.from('ninjavan_remittances').select('id, created_at, charges_at, storage_path, file_name').eq('file_hash', hash).maybeSingle();
+  if (dup) return dup.charges_at ? { duplicate: true, remittance_id: dup.id } : backfillCharges(db, dup, buffer, meta);
 
   const { lines, columns } = parseRemittanceFile(buffer);
   const { data: batch, error } = await db.from('ninjavan_remittances').insert({
@@ -243,26 +358,34 @@ export async function ingestRemittance(db, buffer, meta) {
 
   for (let i = 0; i < rows.length; i += 500) {
     const { error: e } = await db.from('ninjavan_remittance_lines').insert(rows.slice(i, i + 500).map(r => ({
-      remittance_id: batch.id, row_no: r.row_no, tracking_number: r.tracking_number, name: r.name, amount: r.amount, fee: r.fee,
-      delivered_on: r.delivered_on, shipment_id: r.shipment_id || null, result: r.result, note: r.note || null,
+      remittance_id: batch.id, row_no: r.row_no, tracking_number: r.tracking_number, name: r.name, amount: r.amount,
+      delivered_on: r.delivered_on, shipment_id: r.shipment_id || null, result: r.result, note: r.note || null, ...chargeCols(r),
     })));
     if (e) throw new Error(e.message);
   }
 
+  const hasCharges = rows.some(r => r.delivery_fee !== undefined);
+  const shipments_charged = hasCharges ? await recomputeShipmentCharges(db, rows.map(r => r.tracking_number)) : 0;
+  const storage_path = await storeFile(db, batch.id, buffer, meta.fileName);
+
   const count = k => rows.filter(r => r.result === k).length;
+  const cod = rows.filter(r => Number(r.amount) !== 0);
   const summary = {
     rows_total: rows.length,
     matched: count('matched'), already: count('already'), review: count('mismatch') + count('not_delivered'), unknown: count('unknown'),
     amount_file: round2(rows.reduce((n, r) => n + (Number(r.amount) || 0), 0)),
     amount_matched: round2(updated.reduce((n, s) => n + Number(s.cod_amount), 0)),
     fee_total: round2(rows.reduce((n, r) => n + (Number(r.fee) || 0), 0)),
-    net_total: round2(rows.reduce((n, r) => n + (Number(r.net) || 0), 0)),
+    net_total: round2(cod.reduce((n, r) => n + (Number(r.net) || 0), 0)),
+    charge_total: chargeTotal(rows),
+    ...(hasCharges ? { charges_at: new Date().toISOString() } : {}),
+    storage_path,
   };
   await db.from('ninjavan_remittances').update(summary).eq('id', batch.id);
 
   // Baris 'belum Delivered' dari batch lama — mungkin webhook Delivered dah sampai sekarang
   const rechecked = await recheckOpenLines(db, { userId: meta.userId || null });
-  return { remittance_id: batch.id, ...summary, columns: columns?.headers || null, warnings: columns?.warnings || [], rechecked, ...(ledgerErrors.length ? { warning: ledgerErrors.join(' · ') } : {}) };
+  return { remittance_id: batch.id, ...summary, charged: count('charge'), shipments_charged, columns: columns?.headers || null, warnings: columns?.warnings || [], rechecked, ...(ledgerErrors.length ? { warning: ledgerErrors.join(' · ') } : {}) };
 }
 
 /** Semak semula baris 'not_delivered' terbuka: parcel yang kini Delivered & amaun sama → ditanda diterima */
@@ -312,6 +435,9 @@ export async function undoRemittance(db, remittanceId, userId) {
     .eq('remittance_id', remittanceId).in('result', OPEN);
   // Lepaskan hash → fail yang sama boleh diproses semula selepas undo
   await db.from('ninjavan_remittances').update({ undone_at: now, undone_by: userId, file_hash: `undone:${remittanceId}` }).eq('id', remittanceId);
+  // Caj dari batch ini tak lagi dikira → kira semula ringkasan caj parcel berkaitan
+  const { data: tns } = await db.from('ninjavan_remittance_lines').select('tracking_number').eq('remittance_id', remittanceId).not('delivery_fee', 'is', null);
+  if (tns?.length) await recomputeShipmentCharges(db, tns.map(t => t.tracking_number));
   return { reverted: updated.length, ledgerErrors };
 }
 

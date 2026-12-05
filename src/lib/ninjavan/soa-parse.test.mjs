@@ -77,3 +77,15 @@ test('money: parentheses negative, RM stripped, blanks 0', () => {
   assert.equal(sen(null), 0);
   assert.equal(sen('-'), 0);
 });
+
+test('format SOA 30/11: Converted COD Value + Order Granular Status + Delivery Fee', () => {
+  const h = ['Global Shipper ID', 'Shipper Name', 'Tracking ID', 'Create Time', 'Delivery Date', 'Create Time', 'Converted COD Value',
+    'COD Fee', 'Delivery Fee', 'SST', 'Total With Tax', 'Amount owing to/(from) shipper (Full Net)', 'From City', 'Customer Name',
+    'Batch ID', 'Delivery Date', 'Order ID', 'Delivery Type Name', 'L1 Name', 'Destination Hub', 'L3 Name', 'Billing Weight',
+    'From City', 'To Address', 'To Billing Zone', 'Service Level', 'Order Granular Status', 'Service Type', 'Original COD Value',
+    'COD FX', 'Converted COD Value', 'Segment'];
+  const r = new Array(h.length).fill('');
+  Object.assign(r, { 2: 'NVA1', 4: 20261128, 6: 44, 7: -2, 8: -4.5, 9: -0.39, 11: 37.11, 13: 'Ali', 14: 'B9', 26: 'Completed', 28: 44, 30: 44 });
+  const { rows } = parseSoa([h, r]);
+  assert.deepEqual(pick(rows[0]), { tracking: 'NVA1', type: 'completed', cod_sen: 4400, cod_fee_sen: -200, delivery_fee_sen: -450, sst_sen: -39, net_sen: 3711, batch_id: 'B9', batch_date: null, completed_on: '2026-11-28' });
+});

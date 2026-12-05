@@ -8,8 +8,8 @@
 /** Nama kolum yang diterima. Yang pertama = nama rasmi semasa (untuk mesej). */
 const ALIASES = {
   tracking: ['Tracking ID', 'Tracking Number', 'Tracking No', 'Tracking', 'TID', 'AWB'],
-  type: ['Type', 'Order Type', 'Transaction Type', 'Txn Type', 'Status', 'Order Status', 'Granular Status'],
-  cod: ['COD Amount', 'COD Amt', 'COD Value', 'COD', 'COD Collected', 'COD Collected Amount'],
+  type: ['Type', 'Order Type', 'Transaction Type', 'Txn Type', 'Status', 'Order Status', 'Granular Status', 'Order Granular Status'],
+  cod: ['COD Amount', 'COD Amt', 'COD Value', 'COD', 'COD Collected', 'COD Collected Amount', 'Converted COD Value', 'Original COD Value'],
   codFee: ['COD Fee', 'COD Fees', 'COD Charge', 'COD Handling Fee'],
   delivery: ['Gross Delivery Fee', 'Delivery Fee', 'Gross Shipping Fee', 'Shipping Fee', 'Delivery Fees'],
   sst: ['SST', 'Tax', 'Service Tax', 'GST'],
@@ -23,7 +23,7 @@ const ALIASES = {
 const CONTAINS = {
   tracking: ['trackingid', 'trackingnumber'],
   net: ['fullnet', 'amountowing'],
-  cod: ['codamount'],
+  cod: ['codamount', 'convertedcodvalue'],
   codFee: ['codfee'],
   delivery: ['deliveryfee', 'shippingfee'],
   batchId: ['batchid'],

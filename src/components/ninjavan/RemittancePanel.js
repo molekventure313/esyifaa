@@ -62,8 +62,8 @@ export default function RemittancePanel({ onChanged }) {
     try {
       const fd = new FormData(); fd.append('file', file);
       await done(await fetch('/api/admin/ninjavan/remittances', { method: 'POST', body: fd }), j => j.duplicate
-        ? 'Fail ini sudah pernah diproses.'
-        : `${j.matched} parcel ditanda diterima (${rm(j.amount_matched)}) · ${j.review} perlu semak · ${j.unknown} tiada dalam sistem${j.warnings?.length ? ` · ⚠️ ${j.warnings.join(' · ')}` : ''}`);
+        ? (j.charges_backfilled ? `Fail lama: caj sebenar direkod untuk ${j.shipments_charged} parcel (${rm(j.charge_total)})` : 'Fail ini sudah pernah diproses.')
+        : `${j.matched} parcel ditanda diterima (${rm(j.amount_matched)}) · caj ${rm(j.charge_total)} (${j.shipments_charged} parcel) · ${j.review} perlu semak · ${j.unknown} tiada dalam sistem${j.warnings?.length ? ` · ⚠️ ${j.warnings.join(' · ')}` : ''}`);
     } catch (e) { showToast(e.message, 'error'); }
     finally { setBusy(''); if (fileRef.current) fileRef.current.value = ''; }
   };
@@ -71,6 +71,7 @@ export default function RemittancePanel({ onChanged }) {
   if (!data) return null;
   const btn = (bg, extra = {}) => ({ padding: '0.35rem 0.75rem', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 700, background: bg, color: '#fff', ...extra });
   const last = data.batches.find(b => !b.undone_at);
+  const noCharges = data.batches.filter(b => !b.undone_at && !b.charges_at).length;
 
   return (
     <div style={{ background: cardBg, border, borderRadius: 8, padding: '1.1rem 1.25rem', marginBottom: '1rem', color: text, fontFamily: 'var(--font-inter), -apple-system, sans-serif' }}>
@@ -79,6 +80,7 @@ export default function RemittancePanel({ onChanged }) {
           <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>🏦 Remittance COD — auto dari Gmail</div>
           <div style={{ fontSize: '0.75rem', color: muted, marginTop: 2 }}>
             {last ? <>Batch terakhir: {fmtDateTime(last.created_at)} · {last.source === 'email' ? '📧 email' : '📤 upload'} · {last.matched} parcel ditanda ({rm(last.amount_matched)})</> : 'Belum ada laporan COD diproses.'}
+            {noCharges > 0 && <span style={{ color: '#F59E0B' }}> · ⚠️ {noCharges} batch belum ada rekod caj — hantar semula fail (Apps Script esyifaBackfillSoa / upload)</span>}
             {!data.inbox_ready && <span style={{ color: '#F59E0B' }}> · ⚠️ NINJAVAN_REMIT_INBOX_SECRET belum diset — auto Gmail belum aktif</span>}
           </div>
         </div>
@@ -113,7 +115,7 @@ export default function RemittancePanel({ onChanged }) {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem' }}>
             <thead>
               <tr style={{ background: subBg, textAlign: 'left' }}>
-                {['Masa', 'Sumber', 'Fail', 'Baris', 'Ditanda', 'Dah ada', 'Semak', 'Tiada', 'COD dalam fail', 'Bersih (fail)', 'Ditanda RM', ''].map(h => <th key={h} style={{ padding: '0.45rem 0.5rem', color: muted, fontWeight: 600 }}>{h}</th>)}
+                {['Masa', 'Sumber', 'Fail', 'Baris', 'Ditanda', 'Dah ada', 'Semak', 'Tiada', 'COD dalam fail', 'Caj NV', 'Bersih (fail)', 'Ditanda RM', ''].map(h => <th key={h} style={{ padding: '0.45rem 0.5rem', color: muted, fontWeight: 600 }}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -133,6 +135,7 @@ export default function RemittancePanel({ onChanged }) {
                   <td style={{ padding: '0.45rem 0.5rem', color: b.review ? '#F59E0B' : undefined }}>{b.review}</td>
                   <td style={{ padding: '0.45rem 0.5rem', color: muted }}>{b.unknown}</td>
                   <td style={{ padding: '0.45rem 0.5rem' }}>{rm(b.amount_file)}</td>
+                  <td style={{ padding: '0.45rem 0.5rem', color: b.charges_at ? undefined : muted }} title="COD fee + caj pos + SST semua parcel dalam fail (termasuk FPX & return)">{b.charges_at ? rm(b.charge_total) : '—'}</td>
                   <td style={{ padding: '0.45rem 0.5rem' }} title="Selepas caj COD, pos & SST (parcel COD dalam fail)">{rm(b.net_total)}</td>
                   <td style={{ padding: '0.45rem 0.5rem' }}>{rm(b.amount_matched)}</td>
                   <td style={{ padding: '0.45rem 0.5rem' }}>
@@ -143,7 +146,7 @@ export default function RemittancePanel({ onChanged }) {
                   </td>
                 </tr>
               ))}
-              {!data.batches.length && <tr><td colSpan={12} style={{ padding: '0.75rem', color: muted, textAlign: 'center' }}>Tiada batch lagi.</td></tr>}
+              {!data.batches.length && <tr><td colSpan={13} style={{ padding: '0.75rem', color: muted, textAlign: 'center' }}>Tiada batch lagi.</td></tr>}
             </tbody>
           </table>
         </div>

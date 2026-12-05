@@ -48,6 +48,19 @@ Akaun NinjaVan dikongsi dengan MvFlip, jadi fail SOA yang sama boleh dihantar ol
 - Jika skrip E-Syifa asal (pilihan A) masih berjalan, padam trigger-nya — fail sama tetap selamat (hash), cuma elak kerja berganda.
 - Tarikh "COD diterima" = **Batch Date** dalam SOA (bukan masa import). Baris jenis selain `Completed` → Perlu semak.
 
+## Caj sebenar NinjaVan setiap parcel (migration 048)
+
+Setiap baris SOA (COD, FPX/bukan COD dengan COD 0, dan Return) mengandungi caj sebenar: `COD Fee`, `Gross Delivery Fee`, `SST`.
+Semua baris disimpan dalam `ninjavan_remittance_lines` (baris tanpa COD → result `charge`) dan diringkaskan
+dalam `ninjavan_shipments.nv_cod_fee / nv_delivery_fee / nv_sst / nv_charge_total / nv_net / nv_charged_at`
+(nilai positif = kos kepada kita). Fail asal disimpan dalam bucket persendirian `ninjavan-soa`.
+
+Backfill (sekali): tambah `docs/ninjavan-soa-backfill.gs` ke projek Apps Script "MvFlip SOA" → Run `esyifaBackfillSoa`.
+Ia hantar SEMUA email SOA sejak 1/11 (dari mana-mana alamat `@ninjavan.co`) ke E-Syifa sahaja:
+- email lama sebelum 18/11 → diproses penuh;
+- fail yang dah diproses sebelum migration 048 → server hanya isi caj (status COD tak disentuh).
+Panel Remittance tunjuk "⚠️ N batch belum ada rekod caj" sehingga semua fail dihantar semula.
+
 ## Nota
 
 - Carian Gmail: `from:ninjavan.co subject:"COD SOA" has:attachment newer_than:30d` (ubah `QUERY` jika subjek bertukar).
