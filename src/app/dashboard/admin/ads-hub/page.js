@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { AdsHubDashboard, AdsHubSettings, useLightMode, theme, btn } from '@/components/dashboard/AdsHub';
 import { AlertsPanel, LatestReport, ReportsTab, LogTab, RulesTab, LimitsCard, SpendCard, AgentCard, ChatPanel, ClaudeKeyCard, AutopilotCard, StrategiesPanel } from '@/components/dashboard/AdsHubExtras';
+import FbPagesCard from '@/components/fb-comments/FbPagesCard';
 
 const TABS = [
   { id: 'dashboard', label: '📈 Dashboard' },
@@ -58,6 +59,7 @@ export default function AdminAdsHubPage() {
   const [chatOpen, setChatOpen] = useState(false);
   const [newAgent, setNewAgent] = useState(false);
   const [strategies, setStrategies] = useState(false);
+  const [fbPages, setFbPages] = useState(false);
   const bump = () => setVersion(v => v + 1);
   const isHq = selected === HQ;
   const mid = isHq ? undefined : selected || undefined;
@@ -104,6 +106,7 @@ export default function AdminAdsHubPage() {
         </div>
         {marketers && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button onClick={() => setFbPages(v => !v)} style={btn(t, fbPages)}>📄 Facebook Page</button>
           <button onClick={() => setStrategies(v => !v)} style={btn(t, strategies)}>🧠 Templat Strategi</button>
           <button onClick={() => setNewAgent(v => !v)} style={btn(t)}>+ Ejen AI</button>
           <select id="ads-hub-marketer" value={selected} onChange={e => { setSelected(e.target.value); setTab('dashboard'); setChatOpen(false); }}
@@ -136,6 +139,7 @@ export default function AdminAdsHubPage() {
       </div>
 
       {error && <div style={{ padding: '1rem', color: t.bad }}>{error}</div>}
+      {fbPages && <div style={{ marginBottom: '1.25rem' }}><FbPagesCard onClose={() => setFbPages(false)} /></div>}
       {strategies && <div style={{ marginBottom: '1.25rem' }}><StrategiesPanel onClose={() => setStrategies(false)} /></div>}
       {newAgent && (
         <NewAgentForm t={t} onCancel={() => setNewAgent(false)}

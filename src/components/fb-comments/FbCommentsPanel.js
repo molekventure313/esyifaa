@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from '@/components/ui/Toast';
 import { PRODUCTS, DIGITAL_AD } from '@/lib/products';
 
@@ -21,6 +21,9 @@ export default function FbCommentsPanel() {
   const [busy, setBusy] = useState('');
   const [edits, setEdits] = useState({});     // comment_id → teks jawapan yang diedit
   const [guides, setGuides] = useState({});   // page_id → panduan yang diedit
+  const [fAccount, setFAccount] = useState('');   // tapis komen: id akaun | 'none' | '' (semua)
+  const [fPage, setFPage] = useState('');
+  const seq = useRef(0);
 
   const [isLightMode, setIsLightMode] = useState(false);
   useEffect(() => {
@@ -39,11 +42,16 @@ export default function FbCommentsPanel() {
 
   const load = useCallback(async (which = tab) => {
     try {
-      const j = await (await fetch(`${API}?tab=${which === 'done' ? 'done' : 'pending'}`)).json();
+      const qs = new URLSearchParams({ tab: which === 'done' ? 'done' : 'pending' });
+      if (fPage) qs.set('page', fPage); else if (fAccount) qs.set('account', fAccount);
+      const mine = ++seq.current;
+      const j = await (await fetch(`${API}?${qs}`)).json();
+      if (mine !== seq.current) return;   // jawapan lama (tab / tapisan dah bertukar) — abaikan
       if (j.success) setData(j); else showToast(j.error || 'Gagal muat komen', 'error');
     } catch (e) { showToast(e.message, 'error'); }
-  }, [tab, showToast]);
-  useEffect(() => { load(); }, [load]);
+  }, [tab, fAccount, fPage, showToast]);
+  // Tukar tab / tapisan: kosongkan senarai dulu supaya komen tab lama tak dipaparkan dengan butang tab baru
+  useEffect(() => { setData(d => (d ? { ...d, comments: [] } : d)); load(); }, [load]);
 
   const post = async (key, body, okMsg) => {
     setBusy(key);
@@ -72,6 +80,16 @@ export default function FbCommentsPanel() {
 
   const pages = data?.pages || [];
   const pageName = id => pages.find(p => p.page_id === id)?.name || id;
+  const accounts = data?.accounts || [];
+  const accLabel = a => `${a.kind === 'hq' ? '🏢' : '🤖'} ${a.name}`;
+  const pageAccount = id => accounts.find(a => a.id === pages.find(p => p.page_id === id)?.marketer_id);
+  const selectStyle = { background: subBg, color: text, border, borderRadius: 6, padding: '0.3rem 0.5rem', fontSize: '0.78rem' };
+  // Page dikumpul ikut akaun (HQ, ejen AI, kemudian yang belum ditetapkan)
+  const groups = [
+    ...accounts.map(a => ({ key: a.id, label: accLabel(a), pages: pages.filter(p => p.marketer_id === a.id) })),
+    { key: 'none', label: 'Belum ditetapkan akaun', pages: pages.filter(p => !accounts.some(a => a.id === p.marketer_id)) },
+  ].filter(g => g.pages.length);
+  const filterPages = fAccount ? pages.filter(p => (fAccount === 'none' ? !p.marketer_id : p.marketer_id === fAccount)) : pages;
   const setup = data?.setup;
   const missingEnv = setup ? [!setup.app_secret && 'META_APP_SECRET', !setup.verify_token && 'META_WEBHOOK_VERIFY_TOKEN', !setup.ai && 'ANTHROPIC_API_KEY'].filter(Boolean) : [];
 
@@ -82,7 +100,12 @@ export default function FbCommentsPanel() {
     return (
       <div key={k} style={card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.75rem', color: muted }}>
-          <span>{pageName(c.page_id)} · {fmtDateTime(c.commented_at)}{c.parent_id ? ' · balasan kepada komen lain' : ''}</span>
+          <span>
+            {pageAccount(c.page_id) && (
+              <span style={{ fontWeight: 700, color: text, background: 'rgba(148,163,184,0.18)', borderRadius: 4, padding: '0.05rem 0.4rem', marginRight: '0.4rem' }}>{accLabel(pageAccount(c.page_id))}</span>
+            )}
+            {pageName(c.page_id)} · {fmtDateTime(c.commented_at)}{c.parent_id ? ' · balasan kepada komen lain' : ''}
+          </span>
           <a href={c.permalink || `https://www.facebook.com/${c.comment_id}`} target="_blank" rel="noreferrer" style={{ color: '#3B82F6' }}>Buka di Facebook ↗</a>
         </div>
         {c.post_message && (
@@ -123,7 +146,7 @@ export default function FbCommentsPanel() {
             />
             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.5rem', alignItems: 'center' }}>
               <button style={btn('#16A34A', working || !draft.trim())} disabled={working || !draft.trim()}
-                onClick={() => post(`reply${k}`, { action: 'reply', comment_id: k, text: draft }, 'Jawapan dihantar ke Facebook')}>
+                onClick={() => post(`reply${k}`, { action: 'reply', comment_id: k, text: draft }, j => (j.existing ? 'Balasan sudah ada di Facebook — tidak dihantar lagi' : 'Jawapan dihantar ke Facebook'))}>
                 {busy === `reply${k}` ? 'Menghantar…' : 'Lulus & hantar'}
               </button>
               <button style={btn('#B45309', working)} disabled={working}
@@ -156,11 +179,19 @@ export default function FbCommentsPanel() {
           </button>
         </div>
         {p.status_message && <div style={{ fontSize: '0.78rem', color: '#DC2626', marginTop: '0.4rem', overflowWrap: 'anywhere' }}>⚠️ {p.status_message}</div>}
-        <div style={{ marginTop: '0.6rem', fontSize: '0.78rem' }}>
+        <div style={{ marginTop: '0.6rem', fontSize: '0.78rem', display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+          <label style={{ color: muted }}>Akaun{' '}
+            <select value={p.marketer_id || ''} disabled={!!busy}
+              onChange={e => post(`account${p.page_id}`, { action: 'update_page', page_id: p.page_id, marketer_id: e.target.value || null }, 'Akaun page dikemas kini')}
+              style={selectStyle}>
+              <option value="">— belum ditetapkan —</option>
+              {accounts.map(a => <option key={a.id} value={a.id}>{accLabel(a)}</option>)}
+            </select>
+          </label>
           <label style={{ color: muted }}>Produk utama page{' '}
             <select value={p.product || ''} disabled={!!busy}
               onChange={e => post(`product${p.page_id}`, { action: 'update_page', page_id: p.page_id, product: e.target.value }, 'Produk dikemas kini')}
-              style={{ background: subBg, color: text, border, borderRadius: 6, padding: '0.3rem 0.5rem', fontSize: '0.78rem' }}>
+              style={selectStyle}>
               <option value="">— tiada —</option>
               {PRODUCT_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>
@@ -220,9 +251,8 @@ export default function FbCommentsPanel() {
           )}
           {tab === 'pages' && (
             <button style={btn('#2563EB', !!busy)} disabled={!!busy}
-              onClick={() => post('sync', { action: 'sync_pages' }, j => j.missing_permissions?.length
-                ? `${j.synced} page disync · token tiada permission: ${j.missing_permissions.join(', ')}`
-                : `${j.synced} page disync`)}>
+              onClick={() => post('sync', { action: 'sync_pages' }, j => `${j.synced} page disync · ${(j.accounts || []).map(a =>
+                `${a.name}: ${a.error ? `⚠️ ${a.error}` : `${a.pages} page${a.missing_permissions?.length ? ` (token tiada ${a.missing_permissions.join(', ')})` : ''}`}`).join(' · ')}`)}>
               {busy === 'sync' ? 'Sync…' : '🔄 Sync page'}
             </button>
           )}
@@ -230,14 +260,35 @@ export default function FbCommentsPanel() {
         </div>
       </div>
 
+      {data && tab !== 'pages' && pages.length > 0 && (
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.9rem', fontSize: '0.78rem', color: muted }}>
+          Papar:
+          <select aria-label="Tapis ikut akaun" value={fAccount} onChange={e => { setFAccount(e.target.value); setFPage(''); }} style={selectStyle}>
+            <option value="">Semua akaun</option>
+            {accounts.map(a => <option key={a.id} value={a.id}>{accLabel(a)}</option>)}
+            <option value="none">Belum ditetapkan akaun</option>
+          </select>
+          <select aria-label="Tapis ikut page" value={fPage} onChange={e => setFPage(e.target.value)} style={selectStyle}>
+            <option value="">Semua page</option>
+            {filterPages.map(p => <option key={p.page_id} value={p.page_id}>{p.name || p.page_id}</option>)}
+          </select>
+        </div>
+      )}
+
       {!data ? <div style={{ color: muted, fontSize: '0.85rem' }}>Memuatkan…</div>
         : tab === 'pages' ? (
-          pages.length ? pages.map(renderPage)
-            : <div style={card}>Belum ada page. Tekan <strong>Sync page</strong> untuk tarik semua page yang token HQ boleh akses.</div>
+          pages.length ? groups.map(g => (
+            <div key={g.key}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, margin: '1rem 0 0.5rem' }}>{g.label} <span style={{ color: muted, fontWeight: 500 }}>· {g.pages.length} page</span></div>
+              {g.pages.map(renderPage)}
+            </div>
+          ))
+            : <div style={card}>Belum ada page. Tekan <strong>Sync page</strong> untuk tarik semua page yang token HQ dan ejen AI boleh akses.</div>
         ) : data.comments.length ? data.comments.map(renderComment)
           : (
             <div style={card}>
               {tab === 'done' ? 'Belum ada komen yang diselesaikan.'
+                : (fAccount || fPage) ? 'Tiada komen menunggu untuk tapisan ini.'
                 : pages.some(p => p.enabled) ? 'Tiada komen menunggu. 🎉'
                   : 'Tiada page dihidupkan lagi — buka tab Tetapan page, Sync page, kemudian hidupkan page yang anda mahu.'}
             </div>

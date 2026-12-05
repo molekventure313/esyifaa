@@ -3,9 +3,9 @@ import { guard, OWNER } from '@/lib/auth';
 import { overview, syncPages, updatePage, actOnComment, draftPending, backfillPage } from '@/lib/fb-comments/server';
 
 // Auto-reply komen Facebook Page — mod cadang (owner sahaja)
-// GET ?tab=pending|done                                   → page + komen + status setup
-// POST { action: 'sync_pages' }                           → tarik page dari token HQ
-// POST { action: 'update_page', page_id, enabled?, guide?, product? }
+// GET ?tab=pending|done[&account=<id>|none][&page=<id>]   → page + akaun + komen + status setup
+// POST { action: 'sync_pages' }                           → tarik page dari token HQ + setiap ejen AI
+// POST { action: 'update_page', page_id, enabled?, guide?, product?, marketer_id? }
 // POST { action: 'reply'|'hide'|'skip'|'redraft', comment_id, text? }
 // POST { action: 'backfill', page_id }                    → tarik komen lama (14 hari) page itu
 // POST { action: 'draft_now' }                           → jana draf sekarang (tanpa tunggu cron)
@@ -18,8 +18,9 @@ export async function GET(req) {
   const g = await guard(OWNER);
   if (g.error) return g.error;
   try {
-    const tab = new URL(req.url).searchParams.get('tab') === 'done' ? 'done' : 'pending';
-    return NextResponse.json({ success: true, ...(await overview(g.admin, { tab })) });
+    const sp = new URL(req.url).searchParams;
+    const tab = sp.get('tab') === 'done' ? 'done' : 'pending';
+    return NextResponse.json({ success: true, ...(await overview(g.admin, { tab, account: sp.get('account') || '', page: sp.get('page') || '' })) });
   } catch (e) { return err(e); }
 }
 
