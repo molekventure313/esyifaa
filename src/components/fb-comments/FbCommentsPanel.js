@@ -24,6 +24,7 @@ export default function FbCommentsPanel() {
   const seq = useRef(0);
   const [sel, setSel] = useState({});         // comment_id → ditanda untuk lulus pukal
   const [bulk, setBulk] = useState(null);     // { done, total } semasa hantar pukal
+  const [pulled, setPulled] = useState(null); // hasil tarikan terakhir: { added, drafted, at }
   const [testi, setTesti] = useState(null);   // senarai testimoni (tab Testimoni)
   const [tStatus, setTStatus] = useState('pending');
   const [know, setKnow] = useState({});       // produk → { knowledge, link } yang sedang diedit
@@ -93,6 +94,44 @@ export default function FbCommentsPanel() {
         await load();
       }
       showToast(total ? `${total} draf dijana${testi ? ` · ${testi} calon testimoni` : ''}` : 'Tiada komen baru untuk didraf', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setBusy(''); await load(); }
+  };
+
+  // Tarik komen terus dari Facebook (semua page yang hidup) tanpa tunggu webhook, kemudian jana draf untuk yang baru.
+  const pullNew = async () => {
+    const on = (data?.pages || []).filter(p => p.enabled);
+    if (!on.length) { showToast('Tiada page yang hidup — hidupkan di Tetapan page.', 'error'); return; }
+    setBusy('pull');
+    try {
+      const call = async body => {
+        const j = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json().catch(() => ({}));
+        if (!j.success) throw new Error(j.error || 'Gagal');
+        return j;
+      };
+      let added = 0;
+      const errs = [];
+      for (const p of on) {
+        try {
+          const j = await call({ action: 'backfill', page_id: p.page_id });
+          added += j.added || 0;
+          if (j.errors?.length) errs.push(`${p.name || p.page_id}: ${j.errors.join(' · ')}`);
+        } catch (e) { errs.push(`${p.name || p.page_id}: ${e.message}`); }
+      }
+      await load();
+      let drafted = 0;
+      if (added) {
+        showToast(`${added} komen baru ditarik — menjana draf…`, 'success');
+        for (let i = 0; i < 25; i++) {
+          const j = await call({ action: 'draft_now' });
+          if (!j.drafted) break;
+          drafted += j.drafted;
+          await load();
+        }
+      }
+      const msg = added ? `${added} komen baru ditarik · ${drafted} draf dijana` : 'Tiada komen baru di Facebook';
+      setPulled({ added, drafted, at: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }) });
+      showToast(errs.length ? `${msg} · ⚠️ ${errs.join(' · ')}` : msg, errs.length ? 'error' : 'success');
     } catch (e) { showToast(e.message, 'error'); }
     finally { setBusy(''); await load(); }
   };
@@ -372,6 +411,11 @@ export default function FbCommentsPanel() {
         </div>
         <div style={{ display: 'flex', gap: '0.4rem' }}>
           {tab === 'pending' && (
+            <button style={ghost(!!busy)} disabled={!!busy} title="Tarik komen 14 hari terakhir terus dari Facebook, tanpa tunggu webhook" onClick={pullNew}>
+              {busy === 'pull' ? 'Menarik…' : '📥 Tarik komen baru'}
+            </button>
+          )}
+          {tab === 'pending' && (
             <button style={ghost(!!busy)} disabled={!!busy} onClick={() => draftAll(false)}>
               {busy === 'draft' ? 'Menjana…' : '✨ Jana draf sekarang'}
             </button>
@@ -404,6 +448,18 @@ export default function FbCommentsPanel() {
             <option value="">Semua page</option>
             {filterPages.map(p => <option key={p.page_id} value={p.page_id}>{p.name || p.page_id}</option>)}
           </select>
+        </div>
+      )}
+
+      {tab === 'pending' && pulled && (
+        <div role="status" style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', justifyContent: 'space-between', background: cardBg, border, borderLeft: `4px solid ${pulled.added ? '#16A34A' : '#94A3B8'}`, borderRadius: 10, padding: '0.55rem 0.9rem', marginBottom: '0.75rem', color: text, fontSize: '0.82rem' }}>
+          <span>
+            {pulled.added
+              ? <><strong>🔔 {pulled.added} komen baru</strong> masuk dari Facebook · {pulled.drafted} draf dijana</>
+              : <>Tiada komen baru di Facebook</>}
+            <span style={{ color: muted }}> · tarikan {pulled.at}</span>
+          </span>
+          <button onClick={() => setPulled(null)} aria-label="Tutup notis" style={{ background: 'none', border: 'none', color: muted, cursor: 'pointer', fontSize: '1rem', lineHeight: 1 }}>×</button>
         </div>
       )}
 

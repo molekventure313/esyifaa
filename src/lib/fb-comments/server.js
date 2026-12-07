@@ -621,8 +621,14 @@ export async function actOnComment(admin, { commentId, action, text, userId }) {
         done = { ...stamp, status: 'sent', final_reply: reply, reply_comment_id: res.id || null, error: null };
       }
     } else {
-      await metaPost(commentId, { is_hidden: true }, token);
-      done = { ...stamp, status: 'hidden', error: null };
+      try {
+        await metaPost(commentId, { is_hidden: true }, token);
+        done = { ...stamp, status: 'hidden', error: null };
+      } catch (e) {
+        // Facebook dah tanda komen ini spam = memang dah tersorok daripada orang awam → kira selesai, bukan gagal
+        if (!(e instanceof MetaError) || !/already marked as spam/i.test(metaMsg(e))) throw e;
+        done = { ...stamp, status: 'hidden', error: 'Facebook dah tanda komen ini sebagai spam (sudah tersorok)' };
+      }
     }
   } catch (e) {
     // MetaError / ralat kita sendiri (400) = tiada apa dihantar → selamat cuba semula.
