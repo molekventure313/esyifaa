@@ -229,12 +229,54 @@ export async function ingestWebhook(admin, payload) {
 export const BACKFILL_DAYS = 14;
 const BACKFILL_MAX = 200;        // komen setiap larian
 const BACKFILL_BUDGET_MS = 18000;
+const AD_POST_DAYS = 30;          // + BACKFILL_DAYS: iklan dijeda yang dibuat dalam tempoh ini masih dibaca komennya
 
 /**
- * Tarik komen sedia ada (BACKFILL_DAYS hari terakhir) dari post biasa + post ads page → fb_comments 'new'.
- * Langkau komen page sendiri, komen yang page dah balas & komen yang dah ada dalam sistem.
+ * Id post page ini yang digunakan oleh iklan dalam akaun iklan HQ & ejen AI: iklan yang sedang aktif + iklan yang
+ * berubah sejak `since`. Perlu kerana edge `{page}/ads_posts` Facebook tak lengkap — post iklan gambar + link
+ * (shared_story) sering tiada di situ walaupun komen terus masuk (disahkan 8/12).
  */
-export async function backfillPage(admin, pageId, { probe } = {}) {
+async function adPostIds(admin, pageId, since, left) {
+  const accounts = (await listAccounts(admin, { withTokens: true })).filter(a => a.token_encrypted);
+  if (!accounts.length) return { ids: [], errors: [] };
+  const conns = check(await admin.from('meta_connections').select('marketer_id, ad_account_id').in('marketer_id', accounts.map(a => a.id)));
+  const acctOf = new Map((conns || []).filter(c => c.ad_account_id).map(c => [c.marketer_id, c.ad_account_id]));
+  const ids = new Set();
+  const errors = [];
+  const seen = new Set();
+  for (const a of accounts) {
+    const acct = acctOf.get(a.id);
+    if (!acct || seen.has(acct)) continue;
+    seen.add(acct);
+    const token = decryptToken(a.token_encrypted);
+    // Iklan aktif (berapa lama pun) + iklan dijeda yang dibuat dalam AD_POST_DAYS hari (masih mungkin dapat komen)
+    const recent = since - AD_POST_DAYS * 86400000;
+    try {
+      let res = await within(metaGet(`${acct}/ads`, {
+        fields: 'created_time,effective_status,creative{effective_object_story_id}', limit: 200,
+        filtering: [{ field: 'effective_status', operator: 'IN', value: ['ACTIVE', 'PAUSED', 'ADSET_PAUSED', 'CAMPAIGN_PAUSED'] }],
+      }, token), left());
+      for (let i = 0; ; i++) {
+        for (const ad of res.data || []) {
+          const sid = ad.creative?.effective_object_story_id;
+          const fresh = ad.effective_status === 'ACTIVE' || new Date(ad.created_time).getTime() >= recent;
+          if (fresh && sid && sid.startsWith(`${pageId}_`)) ids.add(sid);
+        }
+        if (!res.paging?.next || i >= 4) break;
+        res = await within(metaGet(res.paging.next, null, token), left());
+      }
+    } catch (e) {
+      errors.push(`iklan ${a.name}: ${metaMsg(e)}`);
+    }
+  }
+  return { ids: [...ids], errors };
+}
+
+/**
+ * Tarik komen sedia ada (BACKFILL_DAYS hari terakhir) dari post biasa, post ads page & post yang digunakan iklan
+ * → fb_comments 'new'. Langkau komen page sendiri, komen yang page dah balas & komen yang dah ada dalam sistem.
+ */
+export async function backfillPage(admin, pageId) {
   const page = check(await admin.from('fb_pages').select('*').eq('page_id', pageId).maybeSingle());
   if (!page) throw fail('Page tidak dijumpai.', 404);
   if (!page.enabled) throw fail('Hidupkan page ini dulu.');
@@ -242,36 +284,46 @@ export async function backfillPage(admin, pageId, { probe } = {}) {
   const since = Date.now() - BACKFILL_DAYS * 86400000;
   const deadline = Date.now() + BACKFILL_BUDGET_MS;
   const fields = 'id,created_time,message,permalink_url,comments.filter(stream).order(reverse_chronological).limit(100){id,message,from,created_time,parent{id}}';
+  // Setiap panggilan dihadkan kepada baki bajet masa supaya function tak dibunuh Netlify tanpa simpan apa-apa
+  const left = () => {
+    const ms = deadline - Date.now();
+    if (ms < 1500) throw fail('masa habis — tekan lagi untuk sambung');
+    return ms;
+  };
 
   const posts = new Map();
   const errors = [];
-  const diag = {};   // diagnostik: apa yang dibaca dari setiap edge
+  const diag = {};   // ringkasan apa yang dibaca dari setiap sumber
   // feed = post biasa · ads_posts = post iklan (dark post) yang tak muncul dalam feed
   for (const [edge, extra] of [['feed', {}], ['ads_posts', { include_inline_create: true }]]) {
     try {
-      // Setiap panggilan dihadkan kepada baki bajet masa supaya function tak dibunuh Netlify tanpa simpan apa-apa
-      const left = () => {
-        const ms = deadline - Date.now();
-        if (ms < 1500) throw fail('masa habis — tekan lagi untuk sambung');
-        return ms;
-      };
       let res = await within(metaGet(`${pageId}/${edge}`, { fields, limit: 15, ...extra }, token), left());
-      const d = diag[edge] = { posts: 0, more: false, oldest_post: null, newest_post: null, newest_comment: null };
+      const d = diag[edge] = { posts: 0 };
       for (let i = 0; ; i++) {
         for (const p of res.data || []) {
           if (!posts.has(p.id)) posts.set(p.id, p);
           d.posts++;
-          if (p.created_time && (!d.oldest_post || p.created_time < d.oldest_post)) d.oldest_post = p.created_time;
-          if (p.created_time && (!d.newest_post || p.created_time > d.newest_post)) d.newest_post = p.created_time;
-          for (const c of p.comments?.data || []) if (c.created_time && (!d.newest_comment || c.created_time > d.newest_comment)) d.newest_comment = c.created_time;
         }
-        d.more = !!res.paging?.next;
         if (!res.paging?.next || i >= 2) break;
         res = await within(metaGet(res.paging.next, null, token), left());
       }
     } catch (e) {
       errors.push(`${edge}: ${metaMsg(e)}`);
     }
+  }
+
+  // Post yang digunakan iklan tetapi tiada dalam ads_posts → baca terus (50 post setiap panggilan)
+  try {
+    const ad = await adPostIds(admin, pageId, since, left);
+    errors.push(...ad.errors);
+    const missing = ad.ids.filter(id => !posts.has(id));
+    diag.ads = { posts: ad.ids.length, extra: missing.length };
+    for (let i = 0; i < missing.length; i += 50) {
+      const res = await within(metaGet('', { ids: missing.slice(i, i + 50).join(','), fields }, token), left());
+      for (const p of Object.values(res || {})) if (p?.id && !posts.has(p.id)) posts.set(p.id, p);
+    }
+  } catch (e) {
+    errors.push(`post iklan: ${metaMsg(e)}`);
   }
   if (!posts.size && errors.length) throw fail(`Tak dapat baca komen page ini — ${errors.join(' · ')}`, 502);
 
@@ -294,27 +346,6 @@ export async function backfillPage(admin, pageId, { probe } = {}) {
       });
     }
   }
-  // Diagnostik: bandingkan post tertentu — ada dalam senarai edge? komen bersarang vs baca terus dari post / objek
-  if (Array.isArray(probe) && probe.length) {
-    diag.probe = [];
-    for (const raw of probe.slice(0, 6)) {
-      const id = String(raw);
-      const listed = posts.get(id);
-      const r = { id, in_list: !!listed, nested: listed ? (listed.comments?.data || []).length : null };
-      for (const [k, q] of [['direct_stream', { filter: 'stream', order: 'reverse_chronological' }], ['direct_toplevel', {}]]) {
-        try {
-          const res = await within(metaGet(`${id}/comments`, { fields: 'id,created_time,from{id},is_hidden', limit: 50, summary: 'true', ...q }, token), 5000);
-          r[k] = { count: (res.data || []).length, total: res.summary?.total_count ?? null, newest: res.data?.[0]?.created_time || null };
-        } catch (e) { r[k] = { error: metaMsg(e) }; }
-      }
-      try {
-        const o = await within(metaGet(id, { fields: 'id,created_time,is_published,status_type,comments.summary(true).limit(0)' }, token), 5000);
-        r.object = { created: o.created_time, published: o.is_published, type: o.status_type, total: o.comments?.summary?.total_count ?? null };
-      } catch (e) { r.object = { error: metaMsg(e) }; }
-      diag.probe.push(r);
-    }
-  }
-
   rows.sort((a, b) => b.commented_at.localeCompare(a.commented_at));   // terbaru dulu jika melebihi had
   const batch = rows.slice(0, BACKFILL_MAX);
   let added = 0;
