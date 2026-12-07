@@ -36,7 +36,8 @@ export async function authKey(admin, header) {
     .eq('key_hash', hashKey(m[1])).maybeSingle();
   if (!k || k.revoked_at) return null;
   const { data: p } = await admin.from('profiles').select('id, role, full_name, team_leader_id, is_active, marketer_code').eq('id', k.marketer_id).maybeSingle();
-  if (!p || p.is_active === false || !['marketer', 'super_admin', 'independent'].includes(p.role) || p.team_leader_id) return null;
+  // admin (staf HQ) → alat stok sahaja (toolsFor)
+  if (!p || p.is_active === false || !['marketer', 'super_admin', 'independent', 'admin'].includes(p.role) || p.team_leader_id) return null;
   if (!k.last_used_at || Date.now() - new Date(k.last_used_at).getTime() > 5 * 60000) {
     await admin.from('mcp_api_keys').update({ last_used_at: new Date().toISOString() }).eq('id', k.id);
   }
@@ -308,6 +309,7 @@ const HQ_TOOLS = [{
 const withMarketer = t => ({ ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, marketer: MARKETER_ARG } } });
 export const toolsFor = profile => profile?.role === 'super_admin'
   ? [...HQ_TOOLS, ...STOCK_TOOLS, ...[...TOOLS, ...AUTOPILOT_TOOLS].map(withMarketer)]
+  : profile?.role === 'admin' ? STOCK_TOOLS
   : [...TOOLS, ...AUTOPILOT_TOOLS];
 
 async function listAccounts(admin) {
@@ -610,4 +612,4 @@ Akaun TANPA token (meta.source 'mcp' atau belum disambung — kebanyakan markete
 Peraturan auto Ads Hub: list_rules, list_rule_templates, apply_rule_templates, create_rule, update_rule, delete_rule — terangkan peraturan dalam bahasa mudah (syarat → tindakan, mod) dan dapatkan persetujuan pengguna sebelum cipta/ubah/padam.
 Akaun dengan token (HQ) ada alat autopilot (autopilot_status, request_upload, upload_video, video_status, launch_ad, prepare_launch, complete_launch, cancel_launch, set_ad_status untuk pause/hidupkan ad dalam kempen autopilot). Suis & had autopilot ditetapkan di Ads Hub → Tetapan. Kelulusan ikut MOD setiap akaun (autopilot_status.mode & approval, ditetapkan HQ): manual = launch_ad / prepare_launch HANYA selepas pengguna meluluskan draf angle, ad copy, skrip VO dan storyboard; shadow / veto / auto = jalankan kitaran penuh ikut SOP templat strategi + arahan khusus akaun TANPA tunggu kelulusan (shadow: launch_ad hanya merekod cadangan), dan laporkan setiap tindakan. Jangan langgar SOP; berhenti & tanya pengguna bila SOP kata begitu atau server menolak. Jika Meta tolak creative/ad dari app E-Syifa, guna prepare_launch → cipta ad melalui MCP Meta Ads rasmi → complete_launch. HAD KADAR META: jika ralat "Too Many API Calls" / "HAD KADAR META", berhenti panggil alat Meta dan tunggu sekurang-kurangnya minit yang dinyatakan (min 5) sebelum cuba semula dengan client_ref sama; jangan cuba semula serta-merta dan jangan tukar ke laluan hibrid. Jimatkan panggilan: panggil autopilot_status sekali sahaja setiap kitaran. Strategi akaun (macam peraturan): list_strategy_templates → use_strategy_template salin templat HQ jadi versi sendiri → update_my_strategy edit SOP/had versi itu; arahan ringkas tambahan dengan set_account_notes. Semua perubahan strategi hanya selepas pengguna setuju dengan teks penuh.
 Testimoni: get_testimonials pulangkan testimoni pelanggan sebenar (komen Facebook yang HQ luluskan) — semak sebelum pilih angle / tulis copy baru dan guna sebagai rujukan angle sahaja (olah semula, tanpa nama, tanpa dakwaan menyembuh).
-Stok HQ (key HQ sahaja): get_stock (baki & pergerakan), add_stock (batch masuk: SKU, kuantiti, kos seunit), adjust_stock (kiraan fizikal / rosak, nota wajib). Order COD/FPX menolak stok automatik — jangan tolak stok order secara manual.`;
+Stok HQ (key HQ & staf admin; key staf admin hanya ada alat stok): get_stock (baki & pergerakan), add_stock (batch masuk: SKU, kuantiti, kos seunit), adjust_stock (kiraan fizikal / rosak, nota wajib). Order COD/FPX menolak stok automatik — jangan tolak stok order secara manual.`;

@@ -1,4 +1,4 @@
-// Alat stok MCP E-Syifa (HQ sahaja). Guna jadual products + stock_movements + view stock_summary yang sama
+// Alat stok MCP E-Syifa (HQ super_admin + staf admin). Guna jadual products + stock_movements + view stock_summary yang sama
 // dengan Dashboard → Stok, jadi halaman stok & laporan P&L terus nampak perubahan.
 // Jenis pergerakan:
 //   add_stock            → 'in'  / reference_type 'batch'       (sama seperti /api/stock/add)
@@ -12,7 +12,7 @@ const SKU = { type: 'string', description: 'SKU produk (cth SGH-200G, GPM-500G, 
 export const STOCK_TOOLS = [
   {
     name: 'get_stock',
-    description: 'HQ sahaja: baki stok semasa setiap produk (SKU, baki, purata kos seunit, nilai stok, amaran stok rendah/habis) + pergerakan stok terkini (masuk, keluar order, return, rosak, pelarasan).',
+    description: 'HQ & staf admin: baki stok semasa setiap produk (SKU, baki, purata kos seunit, nilai stok, amaran stok rendah/habis) + pergerakan stok terkini (masuk, keluar order, return, rosak, pelarasan).',
     inputSchema: obj({
       sku: { ...SKU, description: 'Tapis pergerakan ikut SKU (pilihan).' },
       recent: { type: 'integer', description: 'Bilangan pergerakan terkini dipulangkan, 0–50 (lalai 10).' },
@@ -20,7 +20,7 @@ export const STOCK_TOOLS = [
   },
   {
     name: 'add_stock',
-    description: 'HQ sahaja: rekod stok MASUK (batch baru dari pembekal), sama seperti "Tambah Stok" di Dashboard → Stok. Kos seunit juga dikemas kini sebagai kos produk terkini. Sahkan SKU, kuantiti & kos dengan pengguna jika kurang jelas.',
+    description: 'HQ & staf admin: rekod stok MASUK (batch baru dari pembekal), sama seperti "Tambah Stok" di Dashboard → Stok. Kos seunit juga dikemas kini sebagai kos produk terkini. Sahkan SKU, kuantiti & kos dengan pengguna jika kurang jelas.',
     inputSchema: obj({
       sku: SKU,
       qty: { type: 'integer', description: 'Kuantiti unit masuk (> 0)' },
@@ -30,7 +30,7 @@ export const STOCK_TOOLS = [
   },
   {
     name: 'adjust_stock',
-    description: 'HQ sahaja: pelarasan stok selepas kiraan fizikal — "decrease" untuk stok rosak/hilang/terpakai (tidak dikira jualan dalam P&L), "increase" untuk stok terjumpa / terkurang kira. Bukan untuk batch baru (guna add_stock). Nota WAJIB.',
+    description: 'HQ & staf admin: pelarasan stok selepas kiraan fizikal — "decrease" untuk stok rosak/hilang/terpakai (tidak dikira jualan dalam P&L), "increase" untuk stok terjumpa / terkurang kira. Bukan untuk batch baru (guna add_stock). Nota WAJIB.',
     inputSchema: obj({
       sku: SKU,
       qty: { type: 'integer', description: 'Kuantiti unit (> 0)' },
@@ -130,7 +130,7 @@ async function adjustStock(admin, actor, input) {
 }
 
 export async function callStockTool(admin, keyProfile, name, input, marketer) {
-  if (keyProfile.role !== 'super_admin') throw fail('Alat stok hanya untuk akaun HQ.');
+  if (!['super_admin', 'admin'].includes(keyProfile.role)) throw fail('Alat stok hanya untuk akaun HQ / staf admin.');
   if (marketer) throw fail('Stok adalah stok HQ — jangan isi parameter "marketer".');
   if (name === 'get_stock') return getStock(admin, input);
   if (name === 'add_stock') return addStock(admin, keyProfile.id, input);

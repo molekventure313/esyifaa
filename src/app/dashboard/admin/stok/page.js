@@ -531,6 +531,63 @@ function ProductModal({ onClose, onDone }) {
   );
 }
 
+// ─── Sambung Claude (MCP) ─────────────────────────────────────────────────────
+function ClaudeModal({ onClose }) {
+  const [keys, setKeys] = useState(null);
+  const [role, setRole] = useState('');
+  const [fresh, setFresh] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [copied, setCopied] = useState(false);
+  const load = useCallback(() => api('/api/stock/mcp-keys').then(j => { setKeys(j.keys); setRole(j.role); }).catch(e => { setKeys([]); setErr(e.message); }), []);
+  useEffect(() => { load(); }, [load]);
+  const create = async () => {
+    setBusy(true); setErr(''); setCopied(false);
+    try { const j = await api('/api/stock/mcp-keys', { method: 'POST', body: { name: 'Claude Stok' } }); setFresh(j.key); load(); }
+    catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const revoke = async id => {
+    if (!window.confirm('Batalkan key ini? Claude yang guna key ini tak boleh akses stok lagi.')) return;
+    try { await api(`/api/stock/mcp-keys?id=${id}`, { method: 'DELETE' }); load(); } catch (e) { setErr(e.message); }
+  };
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const cmd = fresh ? `claude mcp add --scope user --transport http esyifa ${origin}/api/mcp --header "Authorization: Bearer ${fresh}"` : '';
+  const copy = async () => { try { await navigator.clipboard.writeText(cmd); setCopied(true); } catch { setErr('Gagal salin — salin secara manual.'); } };
+  return (
+    <Modal title="Sambung Claude" sub={role === 'super_admin' ? 'Key akaun HQ anda (semua alat MCP termasuk stok).' : 'Claude Code di PC anda boleh semak baki, rekod stok masuk & pelarasan — cukup beritahu dalam chat.'} onClose={onClose} width={560}>
+      {fresh ? (
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={{ fontSize: '.82rem', fontWeight: 700, marginBottom: '.4rem' }}>Jalankan arahan ini sekali di terminal PC (key ditunjuk SEKALI ini sahaja):</div>
+          <code style={{ display: 'block', padding: '.7rem .8rem', borderRadius: 8, background: 'var(--s-card2)', border: `1px solid ${C.border}`, fontSize: '.74rem', fontFamily: 'ui-monospace, Consolas, monospace', wordBreak: 'break-all' }}>{cmd}</code>
+          <div style={{ display: 'flex', gap: '.5rem', marginTop: '.6rem' }}>
+            <button className="stk-btn stk-pri" onClick={copy}>{copied ? 'Disalin ✓' : 'Salin arahan'}</button>
+            <button className="stk-btn stk-gho" onClick={() => setFresh('')}>Tutup</button>
+          </div>
+          <div style={{ fontSize: '.76rem', color: C.muted, marginTop: '.6rem', lineHeight: 1.6 }}>
+            Lepas itu buka Claude Code dan tulis contohnya: <em>&quot;guna esyifa, stok sabun garam masuk 1000 unit, RM2,900 termasuk pos&quot;</em> atau <em>&quot;berapa baki stok kasturi?&quot;</em>. Jangan kongsi key ini dengan sesiapa.
+          </div>
+        </div>
+      ) : (
+        <div style={{ fontSize: '.8rem', color: C.muted, lineHeight: 1.6, marginBottom: '.9rem' }}>
+          Alat: <strong>get_stock</strong> (baki & pergerakan), <strong>add_stock</strong> (stok masuk + kos seunit), <strong>adjust_stock</strong> (kiraan fizikal / rosak). Semua rekod masuk ke halaman ini dengan nama anda.
+        </div>
+      )}
+      <div style={{ fontSize: '.7rem', color: C.muted, textTransform: 'uppercase', letterSpacing: '.05em', fontWeight: 700, marginBottom: '.3rem' }}>Key aktif</div>
+      {keys == null ? <div style={{ fontSize: '.82rem', color: C.muted }}>Memuatkan…</div> : !keys.length ? <div style={{ fontSize: '.82rem', color: C.muted }}>Belum ada key.</div> : keys.map(k => (
+        <div key={k.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.8rem', padding: '.5rem 0', borderBottom: `1px solid ${C.border}`, fontSize: '.8rem' }}>
+          <span><strong>{k.name}</strong> · esk_…{k.key_last4}<br /><span style={{ color: C.muted, fontSize: '.72rem' }}>Dicipta {fmtDate(k.created_at)} · {k.last_used_at ? `guna ${fmtDate(k.last_used_at)}` : 'belum digunakan'}</span></span>
+          <button className="stk-btn stk-gho" onClick={() => revoke(k.id)}>Batalkan</button>
+        </div>
+      ))}
+      {err && <div style={{ color: 'var(--s-redtx)', fontSize: '.82rem', marginTop: '.6rem' }}>{err}</div>}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '.5rem', marginTop: '1rem' }}>
+        <button className="stk-btn stk-gho" onClick={onClose}>Tutup</button>
+        {!fresh && <button className="stk-btn stk-pri" onClick={create} disabled={busy}>{busy ? 'Menjana…' : 'Jana key baru'}</button>}
+      </div>
+    </Modal>
+  );
+}
+
 // ─── Panel butiran produk ─────────────────────────────────────────────────────
 function ProductDrawer({ product: p, onClose, onStockIn, onEdit, onDelete, onSaved, refreshKey, toast }) {
   const [period, setPeriod] = useState({ preset: '30d', ...rangeOf('30d') });
@@ -711,6 +768,7 @@ export default function StokPage() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+          <button className="stk-btn stk-gho" onClick={() => setModal({ type: 'claude' })} title="Urus stok melalui Claude (MCP)">Sambung Claude</button>
           <button className="stk-btn stk-gho" onClick={() => setModal({ type: 'product' })}>+ Produk</button>
           <button className="stk-btn stk-gho" onClick={() => setModal({ type: 'count' })} disabled={!ov}>Kiraan fizikal</button>
           <button className="stk-btn stk-pri" onClick={() => setModal({ type: 'in' })} disabled={!ov}>+ Stok masuk</button>
@@ -838,6 +896,7 @@ export default function StokPage() {
         />
       )}
       {modal?.type === 'in' && <StockInModal products={active} initialId={modal.productId} onClose={() => setModal(null)} onDone={done} />}
+      {modal?.type === 'claude' && <ClaudeModal onClose={() => setModal(null)} />}
       {modal?.type === 'count' && <CountModal products={active} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'edit' && <EditMovementModal row={modal.row} onClose={() => setModal(null)} onDone={done} />}
       {modal?.type === 'product' && <ProductModal onClose={() => setModal(null)} onDone={done} />}
