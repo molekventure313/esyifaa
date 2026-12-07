@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { summarizeByProduct, monthRange, COST_SKUS, sabunUnitCost } from '@/lib/products';
+import { summarizeByProduct, monthRange, COST_SKUS, sabunUnitCost, garamUnitCost } from '@/lib/products';
 import { fetchAllRows, selectAll } from '@/lib/supabase/fetch-all';
 import { attachActualPostage } from '@/lib/ninjavan/postage';
 import { calcProductCOGS as calcProductCOGSShared, calcPostage as calcPostageShared, commissionPctFor, calcKomisen, calcLeaderPay, TEAMSALE_PCT, FPX_FEE } from '@/lib/marketer-calc';
@@ -271,7 +271,7 @@ export async function GET(req) {
     (stockRes.data || []).forEach(s => { stockMap2[s.sku] = parseFloat(s.avg_cost_per_unit || 0); });
     const avgCost      = sabunUnitCost(stockMap2);   // sabun + kotak  // backward compat
     const kasturiCost  = stockMap2['KKE-01']   || 0;
-    const garamCost    = stockMap2['GPM-500G']  || 0;
+    const garamCost    = garamUnitCost(stockMap2);   // garam + stiker
 
     // ── Report HQ (P&L penuh satu bulan) ─────────────────────────────────────
     if (mode === 'hq') {

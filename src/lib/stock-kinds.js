@@ -35,4 +35,11 @@ export const isManual = m => m.movement_type === 'in' || m.movement_type === 'ad
 
 export const PACKAGING_PREFIX = 'KTK-';
 export const isPackaging = sku => String(sku || '').startsWith(PACKAGING_PREFIX);
+// Packaging → produk yang dibungkus (1 packaging untuk setiap unit produk). Ditolak auto bila parcel di-push ke NinjaVan,
+// dan kos purata packaging ditambah ke kos produk dalam COGS ("kos penuh").
+export const PACKAGING_LINKS = [
+  { sku: 'KTK-SGH', for: 'SGH-200G', label: 'Kotak sabun' },
+  { sku: 'KTK-GPM', for: 'GPM-500G', label: 'Stiker garam masakan' },
+];
+export const packagingOf = sku => PACKAGING_LINKS.filter(l => l.for === sku).map(l => l.sku);
 export const round2 = n => Math.round((Number(n) || 0) * 100) / 100;

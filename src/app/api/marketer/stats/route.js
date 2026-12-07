@@ -5,7 +5,7 @@ import { parseAmount, calcCOGS as calcCOGSShared } from '@/lib/marketer-calc';
 import { ownerScope } from '@/lib/team';
 import { attachActualPostage } from '@/lib/ninjavan/postage';
 import { selectAll } from '@/lib/supabase/fetch-all';
-import { COST_SKUS, sabunUnitCost } from '@/lib/products';
+import { COST_SKUS, sabunUnitCost, garamUnitCost } from '@/lib/products';
 
 export async function GET(req) {
   try {
@@ -92,7 +92,7 @@ export async function GET(req) {
     (stockRes.data || []).forEach(s => { stockMap[s.sku] = parseFloat(s.avg_cost_per_unit || 0); });
     const sabunCost   = sabunUnitCost(stockMap);   // sabun + kotak
     const kasturiCost = stockMap['KKE-01']   || 0;
-    const garamCost   = stockMap['GPM-500G'] || 0;
+    const garamCost   = garamUnitCost(stockMap);   // garam + stiker
 
     // COGS calculator — sabun + kasturi + garam + postage
     const calcCOGS = (arr) => calcCOGSShared(arr, { sabunCost, kasturiCost, garamCost });

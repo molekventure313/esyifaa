@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ownerScope } from '@/lib/team';
 import { fetchAllRows, fetchByIds } from '@/lib/supabase/fetch-all';
-import { COST_SKUS, sabunUnitCost } from '@/lib/products';
+import { COST_SKUS, sabunUnitCost, garamUnitCost } from '@/lib/products';
 import { postageOf } from '@/lib/marketer-calc';
 import { attachActualPostage } from '@/lib/ninjavan/postage';
 
@@ -253,7 +253,7 @@ export async function GET(req) {
     (stockRes.data || []).forEach(s => { stockMap[s.sku] = parseFloat(s.avg_cost_per_unit || 0); });
     const avgCost      = sabunUnitCost(stockMap);   // sabun + kotak  // sabun — backward compat
     const kasturiCost  = stockMap['KKE-01']   || 0;
-    const garamCost    = stockMap['GPM-500G']  || 0;
+    const garamCost    = garamUnitCost(stockMap);   // garam + stiker
 
     // ── Monthly calendar mode ─────────────────────────────────────────────────
     if (mode === 'monthly') {

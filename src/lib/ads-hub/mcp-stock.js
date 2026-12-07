@@ -5,6 +5,8 @@
 //   adjust_stock tambah  → 'return' / reference_type 'adjustment' (tidak mengubah kos purata)
 //   adjust_stock tolak   → 'out' / reference_type 'adjustment'  (dikira "Rosak", P&L abaikan — bukan jualan)
 
+import { packagingOf } from '@/lib/stock-kinds';
+
 const fail = msg => Object.assign(new Error(msg), { toolError: true });
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const SKU = { type: 'string', description: 'SKU produk (cth SGH-200G, GPM-500G, KKE-01). Senarai SKU: get_stock.' };
@@ -92,9 +94,14 @@ async function getStock(admin, input) {
       cost_per_unit: m.cost_per_unit, note: m.notes,
     }));
   }
+  const avgBySku = Object.fromEntries(products.map(p => [p.sku, p.avg_cost_per_unit]));
+  for (const p of products) {
+    const packs = packagingOf(p.sku).filter(k => k in avgBySku);
+    if (packs.length) { p.packaging = packs; p.full_cost_per_unit = r2(p.avg_cost_per_unit + packs.reduce((t, k) => t + avgBySku[k], 0)); }
+  }
   return {
     products, total_value: r2(products.reduce((s, p) => s + p.stock_value, 0)), recent_movements: movements,
-    note: 'Baki = masuk + return − keluar. Order COD/FPX menolak stok automatik. Stok masuk: add_stock; kiraan fizikal / rosak: adjust_stock.',
+    note: 'Baki = masuk + return − keluar. full_cost_per_unit = kos purata + packaging (kotak/stiker, ditolak auto masa push NinjaVan) — kos ini dipakai dalam COGS. Order COD/FPX menolak stok automatik. Stok masuk: add_stock; kiraan fizikal / rosak: adjust_stock.',
   };
 }
 

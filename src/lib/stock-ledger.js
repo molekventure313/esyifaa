@@ -4,7 +4,7 @@
 // jadi order fighter yang belum dipack ditolak dari "stok bebas" (belum ditolak dari baki).
 import { fetchAllRows } from '@/lib/supabase/fetch-all';
 import { statusGroupOf, isActiveShipment } from '@/lib/ninjavan/shipments';
-import { kindOf, deltaOf, isPackaging, round2, KIND_KEYS } from '@/lib/stock-kinds';
+import { kindOf, deltaOf, isPackaging, packagingOf, round2, KIND_KEYS } from '@/lib/stock-kinds';
 
 const MYT = 8 * 3600e3;
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -140,6 +140,14 @@ export async function stockOverview(admin) {
       status,
     };
   });
+  // Kos penuh = kos purata produk + kos purata packaging yang dipakai seunit (kotak sabun, stiker garam)
+  const avgBySku = Object.fromEntries(items.map(i => [i.sku, i.avg_cost]));
+  for (const i of items) {
+    const packs = packagingOf(i.sku).filter(k => k in avgBySku);
+    i.packaging_skus = packs;
+    i.packaging_cost = round2(packs.reduce((t, k) => t + avgBySku[k], 0));
+    i.full_cost = round2(i.avg_cost + i.packaging_cost);
+  }
   return { products: items, total_value: round2(items.filter(i => i.is_active).reduce((t, i) => t + i.stock_value, 0)), generated_at: now.toISOString(), sku_of: skuOf };
 }
 

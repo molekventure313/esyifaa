@@ -5,7 +5,7 @@ import { productUnits, calcPostage } from '@/lib/marketer-calc';
 import { attachActualPostage } from '@/lib/ninjavan/postage';
 import { fetchAllRows } from '@/lib/supabase/fetch-all';
 import { ownerScope } from '@/lib/team';
-import { COST_SKUS, sabunUnitCost } from '@/lib/products';
+import { COST_SKUS, sabunUnitCost, garamUnitCost } from '@/lib/products';
 // Akses: super_admin sahaja — role 'admin' ialah staff order (lihat src/lib/auth.js)
 
 // ─── Timezone helpers (MYT = UTC+8) ────────────────────────────────────────
@@ -205,7 +205,7 @@ export async function GET(req) {
     (stockRes.data || []).forEach(s => { stockMap[s.sku] = parseFloat(s.avg_cost_per_unit || 0); });
     const sabun_cost   = sabunUnitCost(stockMap);   // sabun + kotak
     const kasturi_cost = stockMap['KKE-01']   || 0;
-    const garam_cost   = stockMap['GPM-500G'] || 0;
+    const garam_cost   = garamUnitCost(stockMap);   // garam + stiker
 
     // COGS — fungsi bersama (lib/marketer-calc): kuantiti ikut teks pakej (Unit/Pek/Botol),
     // Kasturi produk utama, add-on & hadiah percuma. Postage: caj sebenar NinjaVan (SOA); tiada → anggaran FPX RM4 / COD RM6.

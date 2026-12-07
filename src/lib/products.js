@@ -1,3 +1,4 @@
+import { PACKAGING_LINKS, packagingOf } from '@/lib/stock-kinds';
 import { parseAmount, calcCOGS } from '@/lib/marketer-calc';
 
 // Produk fizikal untuk kos ads + laporan sales ikut produk.
@@ -198,9 +199,11 @@ export function periodRange(period) {
 }
 
 // Kos seunit produk dari stock_summary → param untuk calcCOGS
-// SKU yang kosnya masuk COGS. Kotak sabun (KTK-SGH, 1 kotak seunit sabun) ditambah ke kos sabun seunit.
-export const COST_SKUS = ['SGH-200G', 'KKE-01', 'GPM-500G', 'KTK-SGH'];
-export const sabunUnitCost = map => (map['SGH-200G'] || 0) + (map['KTK-SGH'] || 0);
+// SKU yang kosnya masuk COGS. Packaging (PACKAGING_LINKS: kotak sabun KTK-SGH, stiker garam KTK-GPM) ditambah ke kos produk seunit.
+export const COST_SKUS = ['SGH-200G', 'KKE-01', 'GPM-500G', ...PACKAGING_LINKS.map(l => l.sku)];
+export const fullUnitCost = (map, sku) => (map[sku] || 0) + packagingOf(sku).reduce((t, k) => t + (map[k] || 0), 0);
+export const sabunUnitCost = map => fullUnitCost(map, 'SGH-200G');
+export const garamUnitCost = map => fullUnitCost(map, 'GPM-500G');
 
 export async function fetchProductCosts(adminClient) {
   const map = {};
@@ -208,7 +211,7 @@ export async function fetchProductCosts(adminClient) {
     const { data } = await adminClient.from('stock_summary').select('sku, avg_cost_per_unit').in('sku', COST_SKUS);
     (data || []).forEach(s => { map[s.sku] = parseFloat(s.avg_cost_per_unit || 0); });
   } catch (_) { /* ignore — COGS produk = 0 */ }
-  return { sabunCost: sabunUnitCost(map), kasturiCost: map['KKE-01'] || 0, garamCost: map['GPM-500G'] || 0 };
+  return { sabunCost: sabunUnitCost(map), kasturiCost: map['KKE-01'] || 0, garamCost: garamUnitCost(map) };
 }
 
 // Order bukan fizikal + ads kategori Pengisian / Digital (ads diisi dari Ads Hub, bukan borang harian)

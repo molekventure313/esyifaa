@@ -165,8 +165,14 @@ function ProductCard({ p, onOpen }) {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '.4rem', marginTop: '.85rem', paddingTop: '.75rem', borderTop: `1px solid ${C.border}` }}>
         <Mini label="Di rak" value={n0(p.on_shelf)} />
         <Mini label="Tunggu pack" value={n0(p.pending_hq + p.pending_fighter)} hint={p.pending_hq_orders ? `${n0(p.pending_hq_orders)} order${p.pending_fighter ? ` + fighter ${n0(p.pending_fighter)}` : ''}` : p.pending_fighter ? `fighter ${n0(p.pending_fighter)}` : ''} />
-        <Mini label="Kos purata" value={rm(p.avg_cost)} />
+        <Mini label="Kos purata" value={rm(p.avg_cost)} hint={p.packaging_skus?.length ? 'produk sahaja' : ''} />
       </div>
+      {p.packaging_skus?.length ? (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '.5rem', marginTop: '.6rem', padding: '.5rem .65rem', borderRadius: 8, background: 'var(--s-card2)', border: `1px solid ${C.border}` }}>
+          <span style={{ fontSize: '.7rem', color: C.muted, fontWeight: 700 }}>Kos penuh <span style={{ fontWeight: 500 }}>(+ packaging {rm(p.packaging_cost)})</span></span>
+          <span style={{ fontSize: '.92rem', fontWeight: 900 }}>{rm(p.full_cost)}</span>
+        </div>
+      ) : null}
     </button>
   );
 }
@@ -685,7 +691,7 @@ function ProductDrawer({ product: p, onClose, onStockIn, onEdit, onDelete, onSav
               <div><label className="stk-lb">Harga jual (RM)</label><input className="stk-in" type="number" min="0" step="0.01" value={form.selling_price} onChange={e => setForm(s => ({ ...s, selling_price: e.target.value }))} /></div>
               <div><label className="stk-lb">Amaran stok rendah</label><input className="stk-in" type="number" min="0" value={form.low_stock_threshold} onChange={e => setForm(s => ({ ...s, low_stock_threshold: e.target.value }))} /></div>
             </div>
-            <div style={{ fontSize: '.76rem', color: C.muted }}>Kos purata <b style={{ color: C.text }}>{rm(p.avg_cost)}</b> dikira automatik dari semua stok masuk (purata berwajaran).</div>
+            <div style={{ fontSize: '.76rem', color: C.muted }}>Kos purata <b style={{ color: C.text }}>{rm(p.avg_cost)}</b> dikira automatik dari semua stok masuk (purata berwajaran).{p.packaging_skus?.length ? <> Kos penuh termasuk packaging ({p.packaging_skus.join(', ')}): <b style={{ color: C.text }}>{rm(p.full_cost)}</b> — kos ini yang dipakai dalam COGS / P&L.</> : null}</div>
             <div style={{ display: 'flex', gap: '.6rem', justifyContent: 'space-between', flexWrap: 'wrap' }}>
               <button className="stk-btn stk-gho" disabled={saving} onClick={() => save({ is_active: !p.is_active })} style={{ color: p.is_active ? 'var(--s-redtx)' : C.green2 }}>{p.is_active ? 'Nyahaktifkan produk' : 'Aktifkan produk'}</button>
               <button className="stk-btn stk-pri" disabled={saving} onClick={() => save({ name: form.name.trim(), unit: form.unit.trim() || 'unit', selling_price: parseFloat(form.selling_price) || 0, low_stock_threshold: parseInt(form.low_stock_threshold, 10) || 0 })}>{saving ? 'Menyimpan…' : 'Simpan tetapan'}</button>
