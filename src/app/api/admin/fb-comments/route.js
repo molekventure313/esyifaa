@@ -39,7 +39,7 @@ export async function POST(req) {
       case 'update_page': await updatePage(g.admin, String(body.page_id || ''), body); return NextResponse.json({ success: true });
       case 'update_knowledge': await updateKnowledge(g.admin, body); return NextResponse.json({ success: true });
       case 'review_testimonial': await reviewTestimonial(g.admin, { id: body.id, status: body.status, product: body.product, summary: body.summary, userId: g.user.id }); return NextResponse.json({ success: true });
-      case 'backfill': return NextResponse.json({ success: true, ...(await backfillPage(g.admin, String(body.page_id || ''))) });
+      case 'backfill': return NextResponse.json({ success: true, ...(await backfillPage(g.admin, String(body.page_id || ''), { probe: body.probe })) });
       case 'draft_now': return NextResponse.json({ success: true, ...(await draftPending(g.admin)) });
       case 'redraft_all': return NextResponse.json({ success: true, ...(await redraftAll(g.admin)) });
       case 'redraft': {

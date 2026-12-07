@@ -234,7 +234,7 @@ const BACKFILL_BUDGET_MS = 18000;
  * Tarik komen sedia ada (BACKFILL_DAYS hari terakhir) dari post biasa + post ads page → fb_comments 'new'.
  * Langkau komen page sendiri, komen yang page dah balas & komen yang dah ada dalam sistem.
  */
-export async function backfillPage(admin, pageId) {
+export async function backfillPage(admin, pageId, { probe } = {}) {
   const page = check(await admin.from('fb_pages').select('*').eq('page_id', pageId).maybeSingle());
   if (!page) throw fail('Page tidak dijumpai.', 404);
   if (!page.enabled) throw fail('Hidupkan page ini dulu.');
@@ -294,6 +294,27 @@ export async function backfillPage(admin, pageId) {
       });
     }
   }
+  // Diagnostik: bandingkan post tertentu — ada dalam senarai edge? komen bersarang vs baca terus dari post / objek
+  if (Array.isArray(probe) && probe.length) {
+    diag.probe = [];
+    for (const raw of probe.slice(0, 6)) {
+      const id = String(raw);
+      const listed = posts.get(id);
+      const r = { id, in_list: !!listed, nested: listed ? (listed.comments?.data || []).length : null };
+      for (const [k, q] of [['direct_stream', { filter: 'stream', order: 'reverse_chronological' }], ['direct_toplevel', {}]]) {
+        try {
+          const res = await within(metaGet(`${id}/comments`, { fields: 'id,created_time,from{id},is_hidden', limit: 50, summary: 'true', ...q }, token), 5000);
+          r[k] = { count: (res.data || []).length, total: res.summary?.total_count ?? null, newest: res.data?.[0]?.created_time || null };
+        } catch (e) { r[k] = { error: metaMsg(e) }; }
+      }
+      try {
+        const o = await within(metaGet(id, { fields: 'id,created_time,is_published,status_type,comments.summary(true).limit(0)' }, token), 5000);
+        r.object = { created: o.created_time, published: o.is_published, type: o.status_type, total: o.comments?.summary?.total_count ?? null };
+      } catch (e) { r.object = { error: metaMsg(e) }; }
+      diag.probe.push(r);
+    }
+  }
+
   rows.sort((a, b) => b.commented_at.localeCompare(a.commented_at));   // terbaru dulu jika melebihi had
   const batch = rows.slice(0, BACKFILL_MAX);
   let added = 0;
