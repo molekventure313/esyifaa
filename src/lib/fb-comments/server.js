@@ -241,10 +241,11 @@ export async function backfillPage(admin, pageId) {
   const token = pageToken(page);
   const since = Date.now() - BACKFILL_DAYS * 86400000;
   const deadline = Date.now() + BACKFILL_BUDGET_MS;
-  const fields = 'id,message,permalink_url,comments.filter(stream).order(reverse_chronological).limit(100){id,message,from,created_time,parent{id}}';
+  const fields = 'id,created_time,message,permalink_url,comments.filter(stream).order(reverse_chronological).limit(100){id,message,from,created_time,parent{id}}';
 
   const posts = new Map();
   const errors = [];
+  const diag = {};   // diagnostik: apa yang dibaca dari setiap edge
   // feed = post biasa · ads_posts = post iklan (dark post) yang tak muncul dalam feed
   for (const [edge, extra] of [['feed', {}], ['ads_posts', { include_inline_create: true }]]) {
     try {
@@ -255,8 +256,16 @@ export async function backfillPage(admin, pageId) {
         return ms;
       };
       let res = await within(metaGet(`${pageId}/${edge}`, { fields, limit: 15, ...extra }, token), left());
+      const d = diag[edge] = { posts: 0, more: false, oldest_post: null, newest_post: null, newest_comment: null };
       for (let i = 0; ; i++) {
-        for (const p of res.data || []) if (!posts.has(p.id)) posts.set(p.id, p);
+        for (const p of res.data || []) {
+          if (!posts.has(p.id)) posts.set(p.id, p);
+          d.posts++;
+          if (p.created_time && (!d.oldest_post || p.created_time < d.oldest_post)) d.oldest_post = p.created_time;
+          if (p.created_time && (!d.newest_post || p.created_time > d.newest_post)) d.newest_post = p.created_time;
+          for (const c of p.comments?.data || []) if (c.created_time && (!d.newest_comment || c.created_time > d.newest_comment)) d.newest_comment = c.created_time;
+        }
+        d.more = !!res.paging?.next;
         if (!res.paging?.next || i >= 2) break;
         res = await within(metaGet(res.paging.next, null, token), left());
       }
@@ -292,7 +301,7 @@ export async function backfillPage(admin, pageId) {
     const r = check(await admin.from('fb_comments').upsert(batch, { onConflict: 'comment_id', ignoreDuplicates: true }).select('comment_id'));
     added = r?.length || 0;
   }
-  return { added, found: rows.length, already_replied: replied, posts: posts.size, truncated: rows.length > BACKFILL_MAX, errors };
+  return { added, found: rows.length, already_replied: replied, posts: posts.size, truncated: rows.length > BACKFILL_MAX, errors, diag };
 }
 
 // ---------- Pengetahuan produk ----------
