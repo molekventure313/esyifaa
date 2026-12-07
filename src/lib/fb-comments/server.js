@@ -312,16 +312,21 @@ export async function backfillPage(admin, pageId) {
     }
   }
 
-  // Post yang digunakan iklan tetapi tiada dalam ads_posts → baca terus (50 post setiap panggilan)
+  // Post yang digunakan iklan tetapi tiada dalam ads_posts → baca terus, 8 serentak (parameter `ids` ditamatkan v26)
   try {
     const ad = await adPostIds(admin, pageId, since, left);
     errors.push(...ad.errors);
     const missing = ad.ids.filter(id => !posts.has(id));
-    diag.ads = { posts: ad.ids.length, extra: missing.length };
-    for (let i = 0; i < missing.length; i += 50) {
-      const res = await within(metaGet('', { ids: missing.slice(i, i + 50).join(','), fields }, token), left());
-      for (const p of Object.values(res || {})) if (p?.id && !posts.has(p.id)) posts.set(p.id, p);
+    diag.ads = { posts: ad.ids.length, extra: missing.length, read: 0 };
+    let failed = 0;
+    for (let i = 0; i < missing.length; i += 8) {
+      const got = await Promise.allSettled(missing.slice(i, i + 8).map(id => within(metaGet(id, { fields }, token), left())));
+      for (const r of got) {
+        if (r.status === 'fulfilled' && r.value?.id) { posts.set(r.value.id, r.value); diag.ads.read++; }
+        else failed++;
+      }
     }
+    if (failed) errors.push(`${failed} post iklan tak dapat dibaca`);
   } catch (e) {
     errors.push(`post iklan: ${metaMsg(e)}`);
   }
